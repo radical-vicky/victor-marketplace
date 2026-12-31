@@ -1,98 +1,92 @@
-import * as Device from 'expo-device';
-import { Platform, StyleSheet } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+﻿import { useAuth } from "@clerk/expo";
+import { router } from "expo-router";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import * as SplashScreen from "expo-splash-screen";
+import { useEffect, useState } from "react";
+import { Image as RNImage, Text, View } from "react-native";
 
-import { AnimatedIcon } from '@/components/animated-icon';
-import { HintRow } from '@/components/hint-row';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { WebBadge } from '@/components/web-badge';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
+const SPLASH_ICON = require("../../assets/images/splash-icon.png");
+const ONBOARDING_KEY = "onboarding_seen_v2";
 
-function getDevMenuHint() {
-  if (Platform.OS === 'web') {
-    return <ThemedText type="small">use browser devtools</ThemedText>;
-  }
-  if (Device.isDevice) {
-    return (
-      <ThemedText type="small">
-        shake device or press <ThemedText type="code">m</ThemedText> in terminal
-      </ThemedText>
-    );
-  }
-  const shortcut = Platform.OS === 'android' ? 'cmd+m (or ctrl+m)' : 'cmd+d';
+// How long the in-app splash stays visible. Set to 0 for production —
+// the splash then disappears the moment routing is ready.
+const SPLASH_HOLD_MS = 30000;
+
+export default function Entry() {
+  const { isLoaded, isSignedIn } = useAuth();
+  const [ready, setReady] = useState(false);
+  const [seenOnboarding, setSeenOnboarding] = useState<boolean | null>(null);
+
+  // Hide the native splash immediately — we use our own white splash view
+  useEffect(() => {
+    SplashScreen.hideAsync().catch(() => {});
+  }, []);
+
+  // Load onboarding flag + start the minimum hold timer in parallel
+  useEffect(() => {
+    let mounted = true;
+    (async () => {
+      let seen = false;
+      try {
+        seen = (await AsyncStorage.getItem(ONBOARDING_KEY)) === "1";
+      } catch {}
+      if (mounted) setSeenOnboarding(seen);
+    })();
+
+    const t = setTimeout(() => {
+      if (mounted) setReady(true);
+    }, SPLASH_HOLD_MS);
+
+    return () => {
+      mounted = false;
+      clearTimeout(t);
+    };
+  }, []);
+
+  // Route once: splash hold elapsed + onboarding flag loaded + Clerk loaded (or not needed)
+  useEffect(() => {
+    if (!ready || seenOnboarding === null) return;
+
+    // Always onboard first if the flag is missing
+    if (!seenOnboarding) {
+      router.replace("/onboarding");
+      return;
+    }
+
+    // Onboarding done → wait for Clerk to decide sign-in vs home
+    if (!isLoaded) return;
+
+    if (isSignedIn) {
+      router.replace("/(home)");
+    } else {
+      router.replace("/(auth)/sign-in");
+    }
+  }, [ready, seenOnboarding, isLoaded, isSignedIn]);
+
   return (
-    <ThemedText type="small">
-      press <ThemedText type="code">{shortcut}</ThemedText>
-    </ThemedText>
+    <View className="flex-1 items-center justify-center bg-white">
+      <View
+        style={{
+          width: 110,
+          height: 110,
+          borderRadius: 55,
+          overflow: "hidden",
+          alignItems: "center",
+          justifyContent: "center",
+          backgroundColor: "#ffffff",
+        }}
+      >
+        <RNImage
+          source={SPLASH_ICON}
+          style={{ width: 110, height: 110 }}
+          resizeMode="cover"
+        />
+      </View>
+      <Text className="mt-5 text-2xl font-black tracking-tight text-[#171717]">victor</Text>
+      <Text className="mt-1 text-[10px] font-semibold uppercase tracking-[3px] text-[#a1a1aa]">
+        Marketplace
+      </Text>
+    </View>
   );
 }
 
-export default function HomeScreen() {
-  return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea}>
-        <ThemedView style={styles.heroSection}>
-          <AnimatedIcon />
-          <ThemedText type="title" style={styles.title}>
-            Welcome to&nbsp;Expo
-          </ThemedText>
-        </ThemedView>
-
-        <ThemedText type="code" style={styles.code}>
-          get started
-        </ThemedText>
-
-        <ThemedView type="backgroundElement" style={styles.stepContainer}>
-          <HintRow
-            title="Try editing"
-            hint={<ThemedText type="code">src/app/index.tsx</ThemedText>}
-          />
-          <HintRow title="Dev tools" hint={getDevMenuHint()} />
-          <HintRow
-            title="Fresh start"
-            hint={<ThemedText type="code">npm run reset-project</ThemedText>}
-          />
-        </ThemedView>
-
-        {Platform.OS === 'web' && <WebBadge />}
-      </SafeAreaView>
-    </ThemedView>
-  );
-}
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    justifyContent: 'center',
-    flexDirection: 'row',
-  },
-  safeArea: {
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    alignItems: 'center',
-    gap: Spacing.three,
-    paddingBottom: BottomTabInset + Spacing.three,
-    maxWidth: MaxContentWidth,
-  },
-  heroSection: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    gap: Spacing.four,
-  },
-  title: {
-    textAlign: 'center',
-  },
-  code: {
-    textTransform: 'uppercase',
-  },
-  stepContainer: {
-    gap: Spacing.three,
-    alignSelf: 'stretch',
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.four,
-    borderRadius: Spacing.four,
-  },
-});

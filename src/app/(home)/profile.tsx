@@ -1,0 +1,877 @@
+﻿import { useAuth, useUser } from "@clerk/expo";
+import { router } from "expo-router";
+import { Ionicons } from "@expo/vector-icons";
+import * as ImagePicker from "expo-image-picker";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  ActivityIndicator,
+  Alert,
+  Dimensions,
+  Image as RNImage,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import {
+  SellerForm,
+  type SellerFormInitial,
+  type SellerFormValues,
+} from "../../components/seller-form";
+import { marketplaceApi } from "../../lib/api";
+import { useMyListings } from "../../lib/use-my-listings";
+import type { Product, Provider } from "../../lib/marketplace";
+
+type Tab = "services" | "products" | "sales";
+type FormMode = "none" | "provider" | "product";
+
+const PLACEHOLDER_AVATAR = require("../../assets/images/profile-placeholder.jpeg");
+const { width: winW } = Dimensions.get("window");
+const GRID_GAP = 2;
+const GRID_COL = 3;
+const GRID_TILE = (winW - 40 - GRID_GAP * (GRID_COL - 1)) / GRID_COL;
+
+export default function ProfileScreen() {
+  const { user } = useUser();
+  const { signOut, getToken } = useAuth();
+  const { listings, loading, error, refresh, setListings } = useMyListings();
+
+  const [phone, setPhone] = useState("");
+  const [savedPhone, setSavedPhone] = useState("");
+  const [savingPhone, setSavingPhone] = useState(false);
+  const [phoneSavedMsg, setPhoneSavedMsg] = useState(false);
+
+  const [name, setName] = useState("");
+  const [savedName, setSavedName] = useState("");
+  const [savingName, setSavingName] = useState(false);
+
+  const [avatar, setAvatar] = useState<string | null>(null);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+
+  const [tab, setTab] = useState<Tab>("services");
+  const [formMode, setFormMode] = useState<FormMode>("none");
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [initial, setInitial] = useState<SellerFormInitial | undefined>(undefined);
+  const [submitting, setSubmitting] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const [editMode, setEditMode] = useState<"none" | "phone" | "name">("none");
+  const [tempValue, setTempValue] = useState("");
+
+  const [salesBookings, setSalesBookings] = useState<any[]>([]);
+  const [salesOrders, setSalesOrders] = useState<any[]>([]);
+
+  useEffect(() => {
+    let mounted = true;
+    marketplaceApi
+      .getProfile(getToken)
+      .then((p) => {
+        if (!mounted) return;
+        if (p.avatar_url) setAvatar(p.avatar_url);
+        if (p.phone) {
+          setPhone(p.phone);
+          setSavedPhone(p.phone);
+        }
+        if (p.name) {
+          setName(p.name);
+          setSavedName(p.name);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      mounted = false;
+    };
+  }, [getToken]);
+
+  const loadSales = useCallback(async () => {
+    try {
+      const s = await marketplaceApi.mySales(getToken);
+      setSalesBookings(s.bookings ?? []);
+      setSalesOrders(s.orders ?? []);
+    } catch {}
+  }, [getToken]);
+
+  useEffect(() => {
+    void loadSales();
+  }, [loadSales]);
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    try {
+      const p = await marketplaceApi.getProfile(getToken).catch(() => null);
+      if (p) {
+        if (p.avatar_url) setAvatar(p.avatar_url);
+        if (p.phone) {
+          setPhone(p.phone);
+          setSavedPhone(p.phone);
+        }
+        if (p.name) {
+          setName(p.name);
+          setSavedName(p.name);
+        }
+      }
+      await refresh();
+      await loadSales();
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  const pickAvatar = async () => {
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ["images"],
+      quality: 0.8,
+      allowsEditing: true,
+      aspect: [1, 1],
+    });
+    if (result.canceled || !result.assets[0]) return;
+    setUploadingAvatar(true);
+    try {
+      const { url } = await marketplaceApi.uploadImage(getToken, result.assets[0].uri, "avatars");
+      setAvatar(url);
+      await marketplaceApi.updateProfile(getToken, { avatar_url: url });
+    } catch (e) {
+      Alert.alert("Could not update avatar", e instanceof Error ? e.message : "Try again");
+    } finally {
+      setUploadingAvatar(false);
+    }
+  };
+
+  const savePhone = async (value: string) => {
+    const trimmed = value.trim();
+    if (!trimmed) {
+      Alert.alert("Phone required", "Enter a valid M-Pesa number.");
+      return;
+    }
+    if (trimmed === savedPhone) {
+      setEditMode("none");
+      return;
+    }
+    setSavingPhone(true);
+    try {
+      await marketplaceApi.updateProfile(getToken, { phone: trimmed });
+      setPhone(trimmed);
+      setSavedPhone(trimmed);
+      setPhoneSavedMsg(true);
+      setTimeout(() => setPhoneSavedMsg(false), 2000);
+      setEditMode("none");
+    } catch (e) {
+      Alert.alert("Could not save phone", e instanceof Error ? e.message : "Try again");
+    } finally {
+      setSavingPhone(false);
+    }
+  };
+
+  const saveName = async (value: string) => {
+    const trimmed = value.trim();
+    if (!trimmed || trimmed === savedName) {
+      setEditMode("none");
+      return;
+    }
+    setSavingName(true);
+    try {
+      await marketplaceApi.updateProfile(getToken, { name: trimmed });
+      setName(trimmed);
+      setSavedName(trimmed);
+      setEditMode("none");
+    } catch (e) {
+      Alert.alert("Could not save name", e instanceof Error ? e.message : "Try again");
+    } finally {
+      setSavingName(false);
+    }
+  };
+
+  const openEditPhone = () => {
+    setTempValue(savedPhone || phone);
+    setEditMode("phone");
+  };
+
+  const openEditName = () => {
+    setTempValue(savedName || name);
+    setEditMode("name");
+  };
+
+  const openCreate = (mode: "provider" | "product") => {
+    setEditingId(null);
+    setInitial(undefined);
+    setFormMode(mode);
+  };
+
+  const openEditProvider = (p: Provider) => {
+    setEditingId(p.id);
+    setInitial({
+      name: p.name,
+      category: p.category,
+      location: p.location,
+      description: p.description ?? "",
+      price: "1500",
+      image: p.image,
+      available_days: p.available_days ?? "Mon,Tue,Wed,Thu,Fri,Sat",
+      available_start: p.available_start ?? "09:00",
+      available_end: p.available_end ?? "18:00",
+      images: p.images && p.images.length > 0 ? p.images : [p.image],
+    });
+    setFormMode("provider");
+  };
+
+  const openEditProduct = (p: Product) => {
+    setEditingId(p.id);
+    setInitial({
+      name: p.name,
+      category: p.category,
+      location: "",
+      description: p.description ?? "",
+      price: String(p.price),
+      image: p.image,
+      available_days: "",
+      available_start: "",
+      available_end: "",
+      images: p.images && p.images.length > 0 ? p.images : [p.image],
+    });
+    setFormMode("product");
+  };
+
+  const closeForm = () => {
+    setFormMode("none");
+    setEditingId(null);
+    setInitial(undefined);
+  };
+
+  const handleCreate = async (values: SellerFormValues) => {
+    setSubmitting(true);
+    try {
+      if (formMode === "provider") {
+        if (editingId) {
+          const updated = await marketplaceApi.updateProvider(getToken, editingId, {
+            name: values.name,
+            category: values.category,
+            location: values.location,
+            description: values.description,
+            image: values.image,
+            available_days: values.available_days,
+            available_start: values.available_start,
+            available_end: values.available_end,
+            images: values.images,
+          });
+          setListings((prev) => ({
+            ...prev,
+            providers: prev.providers.map((p) => (p.id === editingId ? updated : p)),
+          }));
+          Alert.alert("Updated", "Service updated.");
+        } else {
+          const created = await marketplaceApi.createProvider(getToken, {
+            name: values.name,
+            category: values.category,
+            location: values.location,
+            description: values.description,
+            image: values.image,
+            available_days: values.available_days,
+            available_start: values.available_start,
+            available_end: values.available_end,
+            images: values.images,
+          });
+          setListings((prev) => ({ ...prev, providers: [created, ...prev.providers] }));
+          Alert.alert("Published", "Your service is now live.");
+        }
+        setTab("services");
+      } else if (formMode === "product") {
+        if (editingId) {
+          const updated = await marketplaceApi.updateProduct(getToken, editingId, {
+            name: values.name,
+            category: values.category,
+            price: Number(values.price),
+            seller: user?.fullName || "My shop",
+            image: values.image,
+            images: values.images,
+            description: values.description,
+          });
+          setListings((prev) => ({
+            ...prev,
+            products: prev.products.map((p) => (p.id === editingId ? updated : p)),
+          }));
+          Alert.alert("Updated", "Product updated.");
+        } else {
+          const created = await marketplaceApi.createProduct(getToken, {
+            name: values.name,
+            category: values.category,
+            price: Number(values.price),
+            seller: user?.fullName || "My shop",
+            image: values.image,
+            images: values.images,
+            description: values.description,
+          });
+          setListings((prev) => ({ ...prev, products: [created, ...prev.products] }));
+          Alert.alert("Published", "Your product is now live.");
+        }
+        setTab("products");
+      }
+      closeForm();
+    } catch (e) {
+      Alert.alert("Could not save", e instanceof Error ? e.message : "Try again");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const confirmDelete = (kind: "provider" | "product", id: string, name: string) => {
+    Alert.alert(
+      kind === "provider" ? "Remove service?" : "Remove product?",
+      `Remove "${name}" from your listings? This cannot be undone.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        { text: "Remove", style: "destructive", onPress: () => void handleDelete(kind, id) },
+      ],
+    );
+  };
+
+  const handleDelete = async (kind: "provider" | "product", id: string) => {
+    try {
+      if (kind === "provider") {
+        await marketplaceApi.deleteProvider(getToken, id);
+        setListings((prev) => ({ ...prev, providers: prev.providers.filter((p) => p.id !== id) }));
+      } else {
+        await marketplaceApi.deleteProduct(getToken, id);
+        setListings((prev) => ({ ...prev, products: prev.products.filter((p) => p.id !== id) }));
+      }
+    } catch (e) {
+      Alert.alert("Could not delete", e instanceof Error ? e.message : "Try again");
+    }
+  };
+
+  const displayName = savedName || user?.fullName || user?.firstName || "Your profile";
+  const avatarSource = avatar ? { uri: avatar } : user?.imageUrl ? { uri: user.imageUrl } : PLACEHOLDER_AVATAR;
+
+  const stats = useMemo(
+    () => [
+      { label: "Services", value: listings.providers.length, tab: "services" as Tab },
+      { label: "Products", value: listings.products.length, tab: "products" as Tab },
+      { label: "Sales", value: salesBookings.length + salesOrders.length, tab: "sales" as Tab },
+    ],
+    [listings, salesBookings, salesOrders],
+  );
+
+  return (
+    <SafeAreaView className="flex-1 bg-[#fafafa]" edges={["top"]}>
+      <ScrollView
+        contentContainerClassName="pb-24"
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={() => void handleRefresh()} />
+        }
+      >
+        {/* Header — no @handle, just "Profile" */}
+        <View className="flex-row items-center justify-between px-5 pt-3">
+          <View>
+            <Text className="text-3xl font-bold text-[#171717]">Profile</Text>
+            <Text className="mt-0.5 text-xs font-semibold uppercase tracking-widest text-[#a1a1aa]">
+              Your account & listings
+            </Text>
+          </View>
+          <View className="flex-row items-center gap-2">
+            <Pressable
+              onPress={() => router.push("/notifications")}
+              className="h-9 w-9 items-center justify-center rounded-full border border-[#e5e5e5] bg-white"
+            >
+              <Ionicons name="notifications-outline" size={18} color="#171717" />
+            </Pressable>
+            <Pressable
+              onPress={() => {
+                Alert.alert("Settings", "Manage your account", [
+                  { text: "Cancel", style: "cancel" },
+                  { text: "Sign out", style: "destructive", onPress: () => signOut() },
+                ]);
+              }}
+              className="h-9 w-9 items-center justify-center rounded-full border border-[#e5e5e5] bg-white"
+            >
+              <Ionicons name="menu-outline" size={18} color="#171717" />
+            </Pressable>
+          </View>
+        </View>
+
+        {/* Avatar + stats */}
+        <View className="mt-6 flex-row items-center px-5">
+          <Pressable onPress={() => void pickAvatar()} disabled={uploadingAvatar} className="relative">
+            <View
+              className="overflow-hidden rounded-full border border-[#e5e5e5] bg-[#e5e5e5]"
+              style={{ width: 84, height: 84, borderRadius: 42 }}
+            >
+              <RNImage source={avatarSource} style={{ width: 84, height: 84 }} resizeMode="cover" />
+              {uploadingAvatar ? (
+                <View className="absolute inset-0 items-center justify-center bg-black/40">
+                  <ActivityIndicator color="#ffffff" />
+                </View>
+              ) : null}
+            </View>
+            <View className="absolute -bottom-1 -right-1 h-7 w-7 items-center justify-center rounded-full border-2 border-[#fafafa] bg-[#171717]">
+              <Ionicons name="camera" size={12} color="#ffffff" />
+            </View>
+          </Pressable>
+
+          <View className="ml-5 flex-1 flex-row justify-around">
+            {stats.map((s) => (
+              <Pressable key={s.label} onPress={() => setTab(s.tab)} className="items-center">
+                <Text className="text-lg font-bold text-[#171717]">{s.value}</Text>
+                <Text className="text-[11px] text-[#71717a]">{s.label}</Text>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+
+        {/* Info block */}
+        <View className="mt-5 px-5">
+          <Pressable onPress={openEditName} className="flex-row items-center gap-1.5 self-start">
+            <Text className="text-base font-bold text-[#171717]">{displayName}</Text>
+            <Ionicons name="pencil" size={12} color="#71717a" />
+          </Pressable>
+          <Text className="mt-0.5 text-sm text-[#71717a]">
+            {user?.primaryEmailAddress?.emailAddress}
+          </Text>
+        </View>
+
+        {/* Phone card — highlighted since it's used for payments */}
+        <Pressable
+          onPress={openEditPhone}
+          className="mx-5 mt-5 flex-row items-center rounded-2xl bg-white p-4"
+        >
+          <View className="h-10 w-10 items-center justify-center rounded-full bg-[#171717]">
+            <Ionicons name="call" size={16} color="#ffffff" />
+          </View>
+          <View className="ml-3 flex-1">
+            <Text className="text-xs font-semibold uppercase tracking-widest text-[#a1a1aa]">
+              M-Pesa phone
+            </Text>
+            <Text
+              className={`mt-0.5 text-base font-bold ${
+                savedPhone ? "text-[#171717]" : "text-[#a1a1aa]"
+              }`}
+            >
+              {savedPhone || "Add phone number"}
+            </Text>
+          </View>
+          {phoneSavedMsg ? (
+            <Text className="text-xs font-bold text-[#15803d]">Saved ✓</Text>
+          ) : (
+            <View className="flex-row items-center gap-1 rounded-full border border-[#e5e5e5] px-3 py-1.5">
+              <Ionicons name="pencil" size={12} color="#171717" />
+              <Text className="text-xs font-bold text-[#171717]">
+                {savedPhone ? "Change" : "Add"}
+              </Text>
+            </View>
+          )}
+        </Pressable>
+
+        {/* Saved shortcut */}
+        <Pressable
+          onPress={() => router.push("/saved")}
+          className="mx-5 mt-4 flex-row items-center justify-between rounded-2xl bg-white p-4"
+        >
+          <View className="flex-row items-center gap-3">
+            <View className="h-10 w-10 items-center justify-center rounded-full bg-[#171717]">
+              <Ionicons name="heart" size={16} color="#ffffff" />
+            </View>
+            <View>
+              <Text className="text-sm font-bold text-[#171717]">Saved products</Text>
+              <Text className="text-xs text-[#71717a]">Products you liked</Text>
+            </View>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color="#a1a1aa" />
+        </Pressable>
+
+        {/* Actions row */}
+        <View className="mt-4 flex-row gap-2 px-5">
+          <Pressable
+            onPress={() => openCreate("provider")}
+            className="flex-1 flex-row items-center justify-center gap-1.5 rounded-xl bg-[#171717] py-3"
+          >
+            <Ionicons name="add" size={16} color="#ffffff" />
+            <Text className="text-xs font-bold text-white">Service</Text>
+          </Pressable>
+          <Pressable
+            onPress={() => openCreate("product")}
+            className="flex-1 flex-row items-center justify-center gap-1.5 rounded-xl bg-[#171717] py-3"
+          >
+            <Ionicons name="add" size={16} color="#ffffff" />
+            <Text className="text-xs font-bold text-white">Product</Text>
+          </Pressable>
+        </View>
+
+        {/* Tabs */}
+        <View className="mt-6 flex-row border-b border-[#e5e5e5]">
+          {(["services", "products", "sales"] as const).map((t) => (
+            <Pressable
+              key={t}
+              onPress={() => setTab(t)}
+              className={`flex-1 items-center py-3 ${tab === t ? "border-b-2 border-[#171717]" : ""}`}
+            >
+              <Ionicons
+                name={
+                  t === "services"
+                    ? "grid-outline"
+                    : t === "products"
+                    ? "bag-handle-outline"
+                    : "pricetag-outline"
+                }
+                size={18}
+                color={tab === t ? "#171717" : "#a1a1aa"}
+              />
+              <Text
+                className={`mt-1 text-[10px] font-bold uppercase tracking-wider ${
+                  tab === t ? "text-[#171717]" : "text-[#a1a1aa]"
+                }`}
+              >
+                {t}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+
+        {/* Content */}
+        {loading ? (
+          <View className="mt-10 items-center">
+            <ActivityIndicator color="#171717" />
+          </View>
+        ) : error ? (
+          <View className="mx-5 mt-4 rounded-xl bg-[#fff1f2] p-4">
+            <Text className="text-sm text-[#b42318]">{error}</Text>
+            <Pressable
+              onPress={() => void refresh()}
+              className="mt-3 self-start rounded-lg bg-[#171717] px-4 py-2"
+            >
+              <Text className="text-sm font-semibold text-white">Retry</Text>
+            </Pressable>
+          </View>
+        ) : tab === "services" ? (
+          listings.providers.length === 0 ? (
+            <EmptyState
+              icon="grid-outline"
+              title="Share a service"
+              body="Add a service and it will show up on Explore and Home."
+              cta="+ New service"
+              onPress={() => openCreate("provider")}
+            />
+          ) : (
+            <View className="flex-row flex-wrap px-5 pt-3" style={{ gap: GRID_GAP }}>
+              {listings.providers.map((p) => (
+                <Pressable
+                  key={p.id}
+                  onPress={() => router.push({ pathname: "/provider/[id]", params: { id: p.id } })}
+                  style={{ width: GRID_TILE, height: GRID_TILE }}
+                  className="overflow-hidden rounded-md bg-[#e5e5e5]"
+                >
+                  <RNImage
+                    source={{ uri: p.image }}
+                    style={{ width: GRID_TILE, height: GRID_TILE }}
+                    resizeMode="cover"
+                  />
+                  <View className="absolute inset-x-0 bottom-0 bg-black/55 px-1.5 py-1">
+                    <Text className="text-[10px] font-bold text-white" numberOfLines={1}>
+                      {p.name}
+                    </Text>
+                  </View>
+                  <Pressable
+                    onPress={(e) => {
+                      e.stopPropagation?.();
+                      confirmDelete("provider", p.id, p.name);
+                    }}
+                    className="absolute right-1 top-1 h-7 w-7 items-center justify-center rounded-full bg-black/60"
+                  >
+                    <Ionicons name="trash-outline" size={12} color="#ffffff" />
+                  </Pressable>
+                  <Pressable
+                    onPress={(e) => {
+                      e.stopPropagation?.();
+                      openEditProvider(p);
+                    }}
+                    className="absolute left-1 top-1 h-7 w-7 items-center justify-center rounded-full bg-black/60"
+                  >
+                    <Ionicons name="create-outline" size={12} color="#ffffff" />
+                  </Pressable>
+                </Pressable>
+              ))}
+            </View>
+          )
+        ) : tab === "products" ? (
+          listings.products.length === 0 ? (
+            <EmptyState
+              icon="bag-handle-outline"
+              title="Share a product"
+              body="List something for sale and buyers will see it in Explore."
+              cta="+ New product"
+              onPress={() => openCreate("product")}
+            />
+          ) : (
+            <View className="flex-row flex-wrap px-5 pt-3" style={{ gap: GRID_GAP }}>
+              {listings.products.map((p) => (
+                <Pressable
+                  key={p.id}
+                  onPress={() => router.push({ pathname: "/product/[id]", params: { id: p.id } })}
+                  style={{ width: GRID_TILE, height: GRID_TILE }}
+                  className="overflow-hidden rounded-md bg-[#e5e5e5]"
+                >
+                  <RNImage
+                    source={{ uri: p.image }}
+                    style={{ width: GRID_TILE, height: GRID_TILE }}
+                    resizeMode="cover"
+                  />
+                  <View className="absolute inset-x-0 bottom-0 bg-black/55 px-1.5 py-1">
+                    <Text className="text-[10px] font-bold text-white" numberOfLines={1}>
+                      {p.name}
+                    </Text>
+                  </View>
+                  <Pressable
+                    onPress={(e) => {
+                      e.stopPropagation?.();
+                      confirmDelete("product", p.id, p.name);
+                    }}
+                    className="absolute right-1 top-1 h-7 w-7 items-center justify-center rounded-full bg-black/60"
+                  >
+                    <Ionicons name="trash-outline" size={12} color="#ffffff" />
+                  </Pressable>
+                  <Pressable
+                    onPress={(e) => {
+                      e.stopPropagation?.();
+                      openEditProduct(p);
+                    }}
+                    className="absolute left-1 top-1 h-7 w-7 items-center justify-center rounded-full bg-black/60"
+                  >
+                    <Ionicons name="create-outline" size={12} color="#ffffff" />
+                  </Pressable>
+                </Pressable>
+              ))}
+            </View>
+          )
+        ) : (
+          <SalesTab bookings={salesBookings} orders={salesOrders} />
+        )}
+      </ScrollView>
+
+      {/* Seller form modal */}
+      <Modal
+        visible={formMode !== "none"}
+        animationType="slide"
+        transparent
+        onRequestClose={closeForm}
+      >
+        <View className="flex-1 justify-end bg-black/50">
+          <KeyboardAvoidingView
+            behavior={Platform.OS === "ios" ? "padding" : undefined}
+            className="max-h-[92%] rounded-t-3xl bg-white"
+          >
+            <View className="flex-row items-center justify-between border-b border-[#e5e5e5] px-5 py-4">
+              <Text className="text-lg font-bold text-[#171717]">
+                {editingId
+                  ? formMode === "provider"
+                    ? "Edit service"
+                    : "Edit product"
+                  : formMode === "provider"
+                    ? "New service"
+                    : "New product"}
+              </Text>
+              <Pressable onPress={closeForm}>
+                <Ionicons name="close" size={22} color="#171717" />
+              </Pressable>
+            </View>
+            <ScrollView contentContainerClassName="p-5 pb-10" keyboardShouldPersistTaps="handled">
+              <SellerForm
+                mode={formMode as "provider" | "product"}
+                onSubmit={handleCreate}
+                submitting={submitting}
+                initial={initial}
+                submitLabel={editingId ? "Save changes" : undefined}
+              />
+            </ScrollView>
+          </KeyboardAvoidingView>
+        </View>
+      </Modal>
+
+      {/* Edit phone/name modal */}
+      <Modal
+        visible={editMode !== "none"}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setEditMode("none")}
+      >
+        <View className="flex-1 justify-end bg-black/50">
+          <KeyboardAvoidingView
+            behavior={Platform.OS === "ios" ? "padding" : undefined}
+            className="rounded-t-3xl bg-white p-5"
+          >
+            <View className="flex-row items-center justify-between">
+              <Text className="text-lg font-bold text-[#171717]">
+                {editMode === "phone" ? "M-Pesa phone" : "Display name"}
+              </Text>
+              <Pressable onPress={() => setEditMode("none")}>
+                <Ionicons name="close" size={22} color="#171717" />
+              </Pressable>
+            </View>
+            <Text className="mt-1 text-xs text-[#71717a]">
+              {editMode === "phone"
+                ? "Used for checkout payments, bookings and payouts."
+                : "Shown on your listings and profile."}
+            </Text>
+            <TextInput
+              autoFocus
+              value={tempValue}
+              onChangeText={setTempValue}
+              placeholder={editMode === "phone" ? "07XX XXX XXX" : "Your display name"}
+              keyboardType={editMode === "phone" ? "phone-pad" : "default"}
+              className="mt-4 h-12 rounded-xl border border-[#dedede] bg-white px-4 text-base text-[#171717]"
+            />
+            <View className="mt-4 flex-row gap-2">
+              <Pressable
+                onPress={() => setEditMode("none")}
+                className="flex-1 rounded-xl border border-[#e5e5e5] py-3"
+              >
+                <Text className="text-center text-sm font-semibold text-[#171717]">Cancel</Text>
+              </Pressable>
+              <Pressable
+                onPress={() => {
+                  if (editMode === "phone") void savePhone(tempValue);
+                  else void saveName(tempValue);
+                }}
+                disabled={savingPhone || savingName}
+                className={`flex-1 rounded-xl py-3 ${
+                  savingPhone || savingName ? "bg-[#d4d4d8]" : "bg-[#171717]"
+                }`}
+              >
+                <Text className="text-center text-sm font-bold text-white">
+                  {savingPhone || savingName ? "Saving..." : "Save"}
+                </Text>
+              </Pressable>
+            </View>
+          </KeyboardAvoidingView>
+        </View>
+      </Modal>
+    </SafeAreaView>
+  );
+}
+
+function EmptyState({
+  icon,
+  title,
+  body,
+  cta,
+  onPress,
+}: {
+  icon: string;
+  title: string;
+  body: string;
+  cta: string;
+  onPress: () => void;
+}) {
+  return (
+    <View className="items-center px-8 py-16">
+      <View className="h-16 w-16 items-center justify-center rounded-full border border-[#171717]">
+        <Ionicons name={icon as any} size={26} color="#171717" />
+      </View>
+      <Text className="mt-4 text-lg font-bold text-[#171717]">{title}</Text>
+      <Text className="mt-2 text-center text-sm text-[#71717a]">{body}</Text>
+      <Pressable onPress={onPress} className="mt-5 rounded-full bg-[#171717] px-5 py-2.5">
+        <Text className="text-xs font-bold text-white">{cta}</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+function SalesTab({ bookings, orders }: { bookings: any[]; orders: any[] }) {
+  const hasAny = bookings.length + orders.length > 0;
+  if (!hasAny) {
+    return (
+      <View className="items-center px-8 py-16">
+        <View className="h-16 w-16 items-center justify-center rounded-full border border-[#171717]">
+          <Ionicons name="pricetag-outline" size={26} color="#171717" />
+        </View>
+        <Text className="mt-4 text-lg font-bold text-[#171717]">No sales yet</Text>
+        <Text className="mt-2 text-center text-sm text-[#71717a]">
+          When customers book your service or buy your product, they'll appear here.
+        </Text>
+      </View>
+    );
+  }
+
+  const statusColor = (status: string) =>
+    status === "confirmed" || status === "paid"
+      ? "text-[#15803d]"
+      : status === "completed" || status === "delivered"
+        ? "text-[#171717]"
+        : status === "cancelled"
+          ? "text-[#b42318]"
+          : "text-[#a16207]";
+
+  return (
+    <View className="px-5 pt-4">
+      {bookings.length > 0 && (
+        <>
+          <Text className="mb-2 text-xs font-bold uppercase tracking-widest text-[#a1a1aa]">
+            Service bookings ({bookings.length})
+          </Text>
+          {bookings.map((b) => (
+            <Pressable
+              key={b.id}
+              onPress={() =>
+                b.provider_id
+                  ? router.push({ pathname: "/provider/[id]", params: { id: b.provider_id } })
+                  : undefined
+              }
+              className="mb-2 flex-row items-center rounded-2xl bg-white p-3"
+            >
+              <RNImage
+                source={{ uri: b.listing_image }}
+                style={{ width: 52, height: 52, borderRadius: 26 }}
+                resizeMode="cover"
+              />
+              <View className="ml-3 flex-1">
+                <Text className="text-sm font-bold text-[#171717]">{b.listing_name}</Text>
+                <Text className="text-xs text-[#71717a]">{b.slot}</Text>
+                <Text className="mt-0.5 text-xs text-[#52525b]">
+                  KES {(b.amount ?? 1500).toLocaleString()}
+                </Text>
+              </View>
+              <Text className={`text-xs font-semibold ${statusColor(b.status)}`}>{b.status}</Text>
+            </Pressable>
+          ))}
+        </>
+      )}
+
+      {orders.length > 0 && (
+        <>
+          <Text className="mb-2 mt-4 text-xs font-bold uppercase tracking-widest text-[#a1a1aa]">
+            Product orders ({orders.length})
+          </Text>
+          {orders.map((o) => (
+            <Pressable
+              key={o.id}
+              onPress={() =>
+                o.product_id
+                  ? router.push({ pathname: "/product/[id]", params: { id: o.product_id } })
+                  : undefined
+              }
+              className="mb-2 flex-row items-center rounded-2xl bg-white p-3"
+            >
+              <RNImage
+                source={{ uri: o.listing_image }}
+                style={{ width: 52, height: 52, borderRadius: 26 }}
+                resizeMode="cover"
+              />
+              <View className="ml-3 flex-1">
+                <Text className="text-sm font-bold text-[#171717]">{o.listing_name}</Text>
+                <Text className="text-xs text-[#71717a]">Phone: {o.phone}</Text>
+                <Text className="mt-0.5 text-xs text-[#52525b]">
+                  KES {o.amount.toLocaleString()}
+                </Text>
+              </View>
+              <Text className={`text-xs font-semibold ${statusColor(o.status)}`}>{o.status}</Text>
+            </Pressable>
+          ))}
+        </>
+      )}
+    </View>
+  );
+}
+
