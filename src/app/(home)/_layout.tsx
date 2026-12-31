@@ -1,16 +1,10 @@
-﻿// src/app/(home)/_layout.tsx
-import { Tabs } from "expo-router";
+﻿import { Tabs } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import { useSegments } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 export default function HomeLayout() {
-  const segments = useSegments();
-  const hideTabBar =
-    segments.includes("checkout") ||
-    segments.includes("product") ||
-    segments.includes("provider") ||
-    segments.includes("notifications") ||
-    segments.includes("saved");
+  const insets = useSafeAreaInsets();
+  const bottomPad = Math.max(insets.bottom, 10);
 
   return (
     <Tabs
@@ -18,16 +12,19 @@ export default function HomeLayout() {
         headerShown: false,
         tabBarActiveTintColor: "#171717",
         tabBarInactiveTintColor: "#8e8e93",
-        tabBarStyle: hideTabBar
-          ? { display: "none" }
-          : {
-              borderTopColor: "#efefef",
-              backgroundColor: "#ffffff",
-              height: 60,
-              paddingBottom: 6,
-              paddingTop: 6,
-            },
-        tabBarLabelStyle: { fontSize: 10, fontWeight: "600" },
+        tabBarStyle: {
+          backgroundColor: "#ffffff",
+          borderTopColor: "#efefef",
+          height: 56 + bottomPad,
+          paddingBottom: bottomPad,
+          paddingTop: 6,
+          elevation: 0,
+        },
+        tabBarLabelStyle: {
+          fontSize: 10,
+          fontWeight: "600",
+          marginBottom: 2,
+        },
       }}
     >
       <Tabs.Screen

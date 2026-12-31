@@ -2,7 +2,7 @@
 import { useSignIn, useSignUp } from "@clerk/expo/legacy";
 import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { Image as RNImage } from "react-native";
 import { Path, Svg } from "react-native-svg";
 import {
@@ -15,6 +15,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 const SPLASH_ICON = require("../../assets/images/splash-icon.png");
 
@@ -48,16 +49,9 @@ function BrandMark() {
           backgroundColor: "#ffffff",
         }}
       >
-        <RNImage
-          source={SPLASH_ICON}
-          style={{ width: 96, height: 96 }}
-          resizeMode="cover"
-        />
+        <RNImage source={SPLASH_ICON} style={{ width: 96, height: 96 }} resizeMode="cover" />
       </View>
       <Text className="mt-3 text-2xl font-black tracking-tight text-[#171717]">Victor-Mart</Text>
-      <Text className="mt-0.5 text-[10px] font-semibold uppercase tracking-[3px] text-[#a1a1aa]">
-       
-      </Text>
     </View>
   );
 }
@@ -128,6 +122,7 @@ function Field({
   secureTextEntry,
   keyboardType,
   textContentType,
+  onFocus,
 }: {
   label: string;
   value: string;
@@ -135,6 +130,7 @@ function Field({
   secureTextEntry?: boolean;
   keyboardType?: "default" | "email-address" | "number-pad";
   textContentType?: "emailAddress" | "password" | "newPassword" | "oneTimeCode";
+  onFocus?: () => void;
 }) {
   return (
     <View className="gap-1.5">
@@ -144,6 +140,7 @@ function Field({
       <TextInput
         accessibilityLabel={label}
         autoCapitalize="none"
+        onFocus={onFocus}
         className="h-13 rounded-xl bg-[#f4f4f5] px-4 text-base text-[#171717]"
         keyboardType={keyboardType}
         onChangeText={onChangeText}
@@ -160,6 +157,8 @@ export default function AuthScreen({ mode }: { mode: AuthMode }) {
   const { isLoaded: isSignInLoaded, signIn, setActive: setSignInActive } = useSignIn();
   const { isLoaded: isSignUpLoaded, signUp, setActive: setSignUpActive } = useSignUp();
   const { startSSOFlow } = useSSO();
+  const insets = useSafeAreaInsets();
+  const scrollRef = useRef<ScrollView>(null);
 
   const [screen, setScreen] = useState<Screen>("auth");
   const [email, setEmail] = useState("");
@@ -374,12 +373,20 @@ export default function AuthScreen({ mode }: { mode: AuthMode }) {
 
   return (
     <KeyboardAvoidingView
-      className="flex-1 bg-white"
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
+      style={{ flex: 1, backgroundColor: "#ffffff" }}
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
+      keyboardVerticalOffset={Platform.OS === "ios" ? 0 : 24}
     >
       <ScrollView
-        contentContainerClassName="flex-grow px-6 py-10"
+        ref={scrollRef}
+        contentContainerStyle={{
+          flexGrow: 1,
+          paddingHorizontal: 24,
+          paddingTop: 40,
+          paddingBottom: Math.max(insets.bottom, 24) + 80,
+        }}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         showsVerticalScrollIndicator={false}
       >
         <View className="self-center w-full" style={{ maxWidth: 440 }}>
@@ -431,6 +438,7 @@ export default function AuthScreen({ mode }: { mode: AuthMode }) {
                 onChangeText={setEmail}
                 textContentType="emailAddress"
                 value={email}
+                onFocus={() => scrollRef.current?.scrollTo({ y: 120, animated: true })}
               />
             )}
 
@@ -492,10 +500,10 @@ export default function AuthScreen({ mode }: { mode: AuthMode }) {
           </View>
 
           {message ? (
-            <View className="mt-4 rounded-xl bg-[#fef2f2] px-4 py-3">
+            <View className="mt-4 rounded-xl bg-[#f4f4f5] px-4 py-3">
               <Text
                 accessibilityLiveRegion="polite"
-                className="text-center text-[13px] font-medium text-[#b42318]"
+                className="text-center text-[13px] font-medium text-[#52525b]"
               >
                 {message}
               </Text>
@@ -572,4 +580,3 @@ export default function AuthScreen({ mode }: { mode: AuthMode }) {
     </KeyboardAvoidingView>
   );
 }
-
