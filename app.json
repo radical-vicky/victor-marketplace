@@ -1,4 +1,4 @@
-{
+﻿{
   "expo": {
     "name": "Victor-Mart",
     "slug": "Victor-Mart",
@@ -8,7 +8,7 @@
     "scheme": "victorapp",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "icon": "./assets/splash-icon.png"
+      "icon": "./assets/images/splash-icon.png"
     },
     "android": {
       "adaptiveIcon": {
@@ -37,7 +37,7 @@
     },
     "web": {
       "output": "single",
-      "favicon": "./assets/images/favicon.png"
+      "favicon": "./assets/images/splash-icon.png"
     },
     "plugins": [
       "expo-router",
@@ -67,9 +67,6 @@
         "asyncRoutes": {
           "web": true
         }
-      },
-      "eas": {
-        "projectId": "2fe83829-6e02-429e-b780-8c6765452d4c"
       }
     }
   }
