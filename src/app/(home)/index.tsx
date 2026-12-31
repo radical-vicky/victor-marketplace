@@ -16,7 +16,7 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { marketplaceApi } from "../../lib/api";
 import {
   categories,
@@ -35,6 +35,7 @@ const AUTO_PLAY_MS = 3500;
 export default function HomeScreen() {
   const { user } = useUser();
   const { getToken } = useAuth();
+  const insets = useSafeAreaInsets();
 
   const [providers, setProviders] = useState<Provider[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
@@ -116,39 +117,39 @@ export default function HomeScreen() {
       : PLACEHOLDER_AVATAR;
 
   return (
-    <SafeAreaView className="flex-1 bg-[#fafafa]" edges={["top"]}>
+    <SafeAreaView className="flex-1 bg-white" edges={["top"]}>
       <ScrollView
-        contentContainerClassName="pb-24"
         showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 16) + 100 }}
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={() => void handleRefresh()} />
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => void handleRefresh()}
+            tintColor="#171717"
+          />
         }
       >
-        <View className="flex-row items-center justify-between px-5 pt-3">
-          <View>
-            <Text className="text-2xl font-black tracking-tight text-[#171717]">victor</Text>
-            <Text className="mt-0.5 text-[10px] font-semibold uppercase tracking-widest text-[#a1a1aa]">
-              Marketplace
-            </Text>
-          </View>
+        {/* Instagram-style header */}
+        <View className="flex-row items-center justify-between px-4 pt-2 pb-2 border-b border-[#efefef]">
+          <Text className="text-2xl font-black tracking-tight text-[#171717]">Victor-Mart</Text>
           <View className="flex-row items-center gap-3">
             <Pressable
               onPress={() => setSearchOpen((v) => !v)}
-              className="h-9 w-9 items-center justify-center rounded-full border border-[#e5e5e5] bg-white"
+              className="items-center justify-center rounded-full w-9 h-9 bg-[#f4f4f5]"
             >
               <Ionicons
                 name={searchOpen ? "close-outline" : "search-outline"}
-                size={18}
+                size={20}
                 color="#171717"
               />
             </Pressable>
             <Pressable
               onPress={() => router.push("/notifications")}
-              className="relative h-9 w-9 items-center justify-center rounded-full border border-[#e5e5e5] bg-white"
+              className="relative items-center justify-center rounded-full w-9 h-9 bg-[#f4f4f5]"
             >
-              <Ionicons name="notifications-outline" size={18} color="#171717" />
+              <Ionicons name="notifications-outline" size={20} color="#171717" />
               {unread > 0 ? (
-                <View className="absolute -right-1 -top-1 min-w-[16px] items-center justify-center rounded-full bg-[#b42318] px-1">
+                <View className="absolute -right-0.5 -top-0.5 min-w-[16px] items-center justify-center rounded-full bg-[#ff3040] px-1">
                   <Text className="text-[9px] font-bold text-white">
                     {unread > 99 ? "99+" : unread}
                   </Text>
@@ -157,29 +158,30 @@ export default function HomeScreen() {
             </Pressable>
             <Pressable
               onPress={() => router.push("/(home)/profile")}
-              className="rounded-full border border-[#e5e5e5]"
+              className="overflow-hidden border rounded-full border-[#efefef]"
             >
               <RNImage
                 source={avatarSource}
-                style={{ width: 36, height: 36, borderRadius: 18 }}
+                style={{ width: 34, height: 34, borderRadius: 17 }}
                 resizeMode="cover"
               />
             </Pressable>
           </View>
         </View>
 
+        {/* Search bar */}
         {searchOpen && (
-          <View className="mt-3 px-5">
-            <View className="flex-row items-center rounded-xl border border-[#e5e5e5] bg-white px-3">
-              <Ionicons name="search-outline" size={18} color="#71717a" />
+          <View className="px-4 pt-3 pb-1">
+            <View className="flex-row items-center px-3 rounded-xl bg-[#f4f4f5]">
+              <Ionicons name="search-outline" size={18} color="#8e8e93" />
               <TextInput
                 autoFocus
                 value={query}
                 onChangeText={setQuery}
                 placeholder="Search services, products, sellers…"
-                placeholderTextColor="#a1a1aa"
+                placeholderTextColor="#8e8e93"
                 returnKeyType="search"
-                className="ml-2 h-11 flex-1 text-sm text-[#171717]"
+                className="flex-1 ml-2 text-sm h-11 text-[#171717]"
               />
               {query.length > 0 ? (
                 <Pressable onPress={() => setQuery("")} hitSlop={8}>
@@ -190,21 +192,24 @@ export default function HomeScreen() {
           </View>
         )}
 
+        {/* Stories-style category rail */}
         {!isSearching && (
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
-            contentContainerClassName="px-5 pt-5 pb-2 gap-4"
+            contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 14, paddingBottom: 8, gap: 14 }}
           >
-            <Pressable
-              onPress={() => router.push("/(home)/explore")}
-              className="items-center"
-            >
+            <Pressable onPress={() => router.push("/(home)/explore")} className="items-center">
               <View
-                style={{ width: 64, height: 64, borderRadius: 32 }}
+                style={{ width: 68, height: 68, borderRadius: 34, padding: 2 }}
                 className="items-center justify-center bg-[#171717]"
               >
-                <Ionicons name="apps-outline" size={26} color="#ffffff" />
+                <View
+                  style={{ width: 60, height: 60, borderRadius: 30 }}
+                  className="items-center justify-center bg-[#171717]"
+                >
+                  <Ionicons name="apps-outline" size={24} color="#ffffff" />
+                </View>
               </View>
               <Text className="mt-1.5 w-16 text-center text-[11px] font-semibold text-[#52525b]">
                 All
@@ -222,25 +227,23 @@ export default function HomeScreen() {
                   className="items-center"
                 >
                   <View
-                    style={{ width: 64, height: 64, borderRadius: 32, padding: 2 }}
-                    className="items-center justify-center border border-[#e5e5e5] bg-white"
+                    style={{ width: 68, height: 68, borderRadius: 34, padding: 2 }}
+                    className="items-center justify-center bg-[#efefef]"
                   >
                     <View
-                      style={{ width: 56, height: 56, borderRadius: 28, overflow: "hidden" }}
-                      className="bg-[#e5e5e5]"
+                      style={{ width: 60, height: 60, borderRadius: 30, overflow: "hidden" }}
+                      className="items-center justify-center bg-[#e5e5e5]"
                     >
                       {img ? (
                         <ExpoImage
                           source={{ uri: img }}
-                          style={{ width: 56, height: 56 }}
+                          style={{ width: 60, height: 60 }}
                           contentFit="cover"
                         />
                       ) : (
-                        <View className="h-full w-full items-center justify-center">
-                          <Text className="px-1 text-center text-[9px] font-bold text-[#171717]">
-                            {cat}
-                          </Text>
-                        </View>
+                        <Text className="px-1 text-center text-[9px] font-bold text-[#171717]">
+                          {cat.slice(0, 2).toUpperCase()}
+                        </Text>
                       )}
                     </View>
                   </View>
@@ -256,20 +259,21 @@ export default function HomeScreen() {
           </ScrollView>
         )}
 
+        {/* Welcome banner */}
         {!isSearching && (
-          <View className="mx-5 mt-5 rounded-3xl bg-[#171717] px-5 py-6">
-            <Text className="text-[11px] font-semibold uppercase tracking-widest text-[#a1a1aa]">
-              Victor marketplace
+          <View className="mx-4 mt-4 rounded-2xl bg-[#171717] px-5 py-5">
+            <Text className="text-[10px] font-semibold uppercase tracking-widest text-[#a1a1aa]">
+              victor-mart
             </Text>
-            <Text className="mt-1.5 text-2xl font-bold leading-8 text-white">
+            <Text className="mt-1 text-2xl font-bold leading-8 text-white">
               Hi {user?.firstName || "there"} 👋
             </Text>
-            <Text className="mt-2 text-sm text-[#d4d4d8]">
+            <Text className="mt-1.5 text-sm text-[#d4d4d8]">
               Book a service or shop something special near you.
             </Text>
             <Pressable
               onPress={() => router.push("/(home)/explore")}
-              className="mt-4 flex-row items-center gap-2 self-start rounded-full bg-white px-4 py-2"
+              className="flex-row items-center self-start gap-2 px-4 py-2 mt-4 bg-white rounded-full"
             >
               <Text className="text-sm font-bold text-[#171717]">Start exploring</Text>
               <Ionicons name="arrow-forward" size={14} color="#171717" />
@@ -277,23 +281,24 @@ export default function HomeScreen() {
           </View>
         )}
 
-        <View className="mt-8 flex-row items-center justify-between px-5">
+        {/* Trending services header */}
+        <View className="flex-row items-center justify-between px-4 mt-6 mb-1">
           <View className="flex-row items-center gap-2">
-            <Text className="text-lg font-bold text-[#171717]">
+            <Text className="text-base font-bold text-[#171717]">
               {isSearching ? "Service results" : "Trending services"}
             </Text>
             {!loading ? (
-              <View className="rounded-full bg-[#171717] px-2 py-0.5">
-                <Text className="text-[10px] font-bold text-white">{feed.length}</Text>
+              <View className="rounded-full bg-[#f4f4f5] px-2 py-0.5">
+                <Text className="text-[10px] font-bold text-[#52525b]">{feed.length}</Text>
               </View>
             ) : null}
           </View>
           {!isSearching && !loading && feed.length > 0 ? (
             <Pressable
               onPress={() => router.push("/(home)/explore")}
-              className="rounded-full border border-[#e5e5e5] bg-white px-3 py-1.5"
+              className="px-3 py-1 border rounded-full border-[#efefef]"
             >
-              <Text className="text-xs font-semibold text-[#52525b]">See all</Text>
+              <Text className="text-xs font-semibold text-[#0095f6]">See all</Text>
             </Pressable>
           ) : null}
         </View>
@@ -304,7 +309,7 @@ export default function HomeScreen() {
             <PostSkeleton />
           </>
         ) : feed.length === 0 ? (
-          <View className="mx-5 mt-3 rounded-2xl bg-white p-6">
+          <View className="p-6 mx-4 mt-3 border rounded-2xl border-[#efefef]">
             <Text className="text-sm text-[#71717a]">
               {isSearching
                 ? "No matching services."
@@ -315,23 +320,24 @@ export default function HomeScreen() {
           feed.map((p) => <ServicePost key={p.id} provider={p} />)
         )}
 
-        <View className="mt-3 flex-row items-center justify-between px-5">
+        {/* Products header */}
+        <View className="flex-row items-center justify-between px-4 mt-3 mb-1">
           <View className="flex-row items-center gap-2">
-            <Text className="text-lg font-bold text-[#171717]">
+            <Text className="text-base font-bold text-[#171717]">
               {isSearching ? "Product results" : "Shop products"}
             </Text>
             {!loading ? (
-              <View className="rounded-full bg-[#171717] px-2 py-0.5">
-                <Text className="text-[10px] font-bold text-white">{grid.length}</Text>
+              <View className="rounded-full bg-[#f4f4f5] px-2 py-0.5">
+                <Text className="text-[10px] font-bold text-[#52525b]">{grid.length}</Text>
               </View>
             ) : null}
           </View>
           {!isSearching && !loading && grid.length > 0 ? (
             <Pressable
               onPress={() => router.push("/(home)/explore")}
-              className="rounded-full border border-[#e5e5e5] bg-white px-3 py-1.5"
+              className="px-3 py-1 border rounded-full border-[#efefef]"
             >
-              <Text className="text-xs font-semibold text-[#52525b]">See all</Text>
+              <Text className="text-xs font-semibold text-[#0095f6]">See all</Text>
             </Pressable>
           ) : null}
         </View>
@@ -343,13 +349,13 @@ export default function HomeScreen() {
             ))}
           </View>
         ) : grid.length === 0 ? (
-          <View className="mx-5 mt-3 rounded-2xl bg-white p-6">
+          <View className="p-6 mx-4 mt-3 border rounded-2xl border-[#efefef]">
             <Text className="text-sm text-[#71717a]">
               {isSearching ? "No matching products." : "No products yet."}
             </Text>
           </View>
         ) : (
-          <View className="mt-3 flex-row flex-wrap justify-between px-5">
+          <View className="flex-row flex-wrap justify-between px-5 mt-3">
             {grid.map((prod) => (
               <Pressable
                 key={prod.id}
@@ -357,16 +363,17 @@ export default function HomeScreen() {
                 style={{ width: GRID_TILE, marginBottom: GRID_GAP }}
               >
                 <View
-                  className="overflow-hidden rounded-2xl bg-[#e5e5e5]"
+                  className="overflow-hidden rounded-xl bg-[#e5e5e5]"
                   style={{ width: GRID_TILE, height: GRID_TILE }}
                 >
                   <ExpoImage
                     source={{ uri: prod.image }}
                     style={{ width: GRID_TILE, height: GRID_TILE }}
                     contentFit="cover"
+                    transition={200}
                   />
                   {prod.in_stock === false ? (
-                    <View className="absolute left-2 top-2 rounded-full bg-[#b42318] px-2 py-0.5">
+                    <View className="absolute px-2 py-0.5 rounded-full left-2 top-2 bg-[#b42318]">
                       <Text className="text-[10px] font-bold text-white">Out of stock</Text>
                     </View>
                   ) : null}
@@ -385,20 +392,21 @@ export default function HomeScreen() {
           </View>
         )}
 
+        {/* Sell CTA */}
         {!isSearching && (
-          <View className="mx-5 mt-6 flex-row items-center rounded-3xl bg-white p-5">
-            <View className="mr-4 h-11 w-11 items-center justify-center rounded-full bg-[#171717]">
+          <View className="flex-row items-center p-4 mx-4 mt-6 bg-white border rounded-2xl border-[#efefef]">
+            <View className="items-center justify-center mr-3 rounded-full h-11 w-11 bg-[#171717]">
               <Ionicons name="add" size={22} color="#ffffff" />
             </View>
             <View className="flex-1">
-              <Text className="text-base font-bold text-[#171717]">Have something to sell?</Text>
+              <Text className="text-sm font-bold text-[#171717]">Have something to sell?</Text>
               <Text className="mt-0.5 text-xs text-[#71717a]">
                 List a service or product from your profile — it shows up here.
               </Text>
             </View>
             <Pressable
               onPress={() => router.push("/(home)/profile")}
-              className="rounded-full bg-[#171717] px-4 py-2"
+              className="px-4 py-2 rounded-full bg-[#171717]"
             >
               <Text className="text-xs font-bold text-white">List now</Text>
             </Pressable>
@@ -406,17 +414,19 @@ export default function HomeScreen() {
         )}
       </ScrollView>
 
+      {/* Floating Action Button — safe above nav */}
       <Pressable
         onPress={() => router.push("/(home)/profile")}
-        className="absolute bottom-20 right-5 h-14 w-14 items-center justify-center rounded-full bg-[#171717]"
+        className="absolute items-center justify-center rounded-full right-5 h-14 w-14 bg-[#171717]"
         style={{
+          bottom: Math.max(insets.bottom, 16) + 64,
           shadowColor: "#000",
           shadowOpacity: 0.25,
           shadowRadius: 10,
           shadowOffset: { width: 0, height: 4 },
           elevation: 8,
           borderWidth: 3,
-          borderColor: "#fafafa",
+          borderColor: "#ffffff",
         }}
       >
         <Ionicons name="add" size={30} color="#ffffff" />
@@ -457,17 +467,20 @@ function ServicePost({ provider }: { provider: Provider }) {
   return (
     <Pressable
       onPress={() => router.push({ pathname: "/provider/[id]", params: { id: provider.id } })}
-      className="mb-7"
+      className="mb-6"
     >
-      <View className="flex-row items-center px-5 py-3">
-        <RNImage
-          source={{ uri: provider.image }}
-          style={{ width: 42, height: 42, borderRadius: 21 }}
-          resizeMode="cover"
-        />
-        <View className="ml-3 flex-1">
+      {/* Post header */}
+      <View className="flex-row items-center px-4 py-3">
+        <View className="p-0.5 border rounded-full border-[#efefef]">
+          <RNImage
+            source={{ uri: provider.image }}
+            style={{ width: 38, height: 38, borderRadius: 19 }}
+            resizeMode="cover"
+          />
+        </View>
+        <View className="flex-1 ml-3">
           <Text className="text-sm font-bold text-[#171717]">{provider.name}</Text>
-          <Text className="text-xs text-[#71717a]">
+          <Text className="text-[11px] text-[#8e8e93]">
             {provider.category}
             {provider.location ? ` · ${provider.location}` : ""}
           </Text>
@@ -477,6 +490,7 @@ function ServicePost({ provider }: { provider: Provider }) {
         </View>
       </View>
 
+      {/* Media */}
       <View className="w-full bg-[#0a0a0a]" style={{ height: frameH }}>
         <ScrollView
           ref={scrollRef}
@@ -497,13 +511,14 @@ function ServicePost({ provider }: { provider: Provider }) {
                 source={{ uri }}
                 style={{ width: winW, height: frameH }}
                 contentFit="cover"
+                transition={200}
               />
             </View>
           ))}
         </ScrollView>
 
         {hasMultiple ? (
-          <View className="absolute right-3 top-3 rounded-full bg-black/60 px-2 py-1">
+          <View className="absolute px-2 py-1 rounded-full right-3 top-3 bg-black/60">
             <Text className="text-[10px] font-bold text-white">
               {page + 1}/{images.length}
             </Text>
@@ -511,7 +526,7 @@ function ServicePost({ provider }: { provider: Provider }) {
         ) : null}
 
         {hasMultiple ? (
-          <View className="absolute bottom-3 flex-row self-center rounded-full bg-black/50 px-2 py-1">
+          <View className="absolute flex-row self-center px-2 py-1 rounded-full bottom-3 bg-black/50">
             {images.map((_, idx) => (
               <View
                 key={idx}
@@ -524,13 +539,14 @@ function ServicePost({ provider }: { provider: Provider }) {
         ) : null}
 
         {paused && hasMultiple ? (
-          <View className="absolute left-3 top-3 rounded-full bg-black/60 px-2 py-1">
+          <View className="absolute px-2 py-1 rounded-full left-3 top-3 bg-black/60">
             <Text className="text-[10px] font-bold text-white">Paused</Text>
           </View>
         ) : null}
       </View>
 
-      <View className="px-5 pt-3">
+      {/* Post body */}
+      <View className="px-4 pt-3">
         <View className="flex-row items-center justify-between">
           <Text className="text-base font-bold text-[#171717]">{provider.name}</Text>
           {provider.rating != null ? (

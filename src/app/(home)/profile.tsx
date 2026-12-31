@@ -18,7 +18,7 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   SellerForm,
   type SellerFormInitial,
@@ -35,11 +35,12 @@ const PLACEHOLDER_AVATAR = require("../../assets/images/profile-placeholder.jpeg
 const { width: winW } = Dimensions.get("window");
 const GRID_GAP = 2;
 const GRID_COL = 3;
-const GRID_TILE = (winW - 40 - GRID_GAP * (GRID_COL - 1)) / GRID_COL;
+const GRID_TILE = (winW - GRID_GAP * (GRID_COL - 1)) / GRID_COL;
 
 export default function ProfileScreen() {
   const { user } = useUser();
   const { signOut, getToken } = useAuth();
+  const insets = useSafeAreaInsets();
   const { listings, loading, error, refresh, setListings } = useMyListings();
 
   const [phone, setPhone] = useState("");
@@ -357,28 +358,27 @@ export default function ProfileScreen() {
   );
 
   return (
-    <SafeAreaView className="flex-1 bg-[#fafafa]" edges={["top"]}>
+    <SafeAreaView className="flex-1 bg-white" edges={["top"]}>
       <ScrollView
-        contentContainerClassName="pb-24"
+        contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 24) + 24 }}
         showsVerticalScrollIndicator={false}
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={() => void handleRefresh()} />
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => void handleRefresh()}
+            tintColor="#171717"
+          />
         }
       >
-        {/* Header — no @handle, just "Profile" */}
-        <View className="flex-row items-center justify-between px-5 pt-3">
-          <View>
-            <Text className="text-3xl font-bold text-[#171717]">Profile</Text>
-            <Text className="mt-0.5 text-xs font-semibold uppercase tracking-widest text-[#a1a1aa]">
-              Your account & listings
-            </Text>
-          </View>
-          <View className="flex-row items-center gap-2">
+        {/* Instagram-style header */}
+        <View className="flex-row items-center justify-between px-4 py-3 border-b border-[#efefef]">
+          <Text className="text-xl font-bold text-[#171717]">{displayName}</Text>
+          <View className="flex-row items-center gap-3">
             <Pressable
               onPress={() => router.push("/notifications")}
-              className="h-9 w-9 items-center justify-center rounded-full border border-[#e5e5e5] bg-white"
+              className="items-center justify-center rounded-full h-9 w-9 bg-[#f4f4f5]"
             >
-              <Ionicons name="notifications-outline" size={18} color="#171717" />
+              <Ionicons name="notifications-outline" size={20} color="#171717" />
             </Pressable>
             <Pressable
               onPress={() => {
@@ -387,161 +387,159 @@ export default function ProfileScreen() {
                   { text: "Sign out", style: "destructive", onPress: () => signOut() },
                 ]);
               }}
-              className="h-9 w-9 items-center justify-center rounded-full border border-[#e5e5e5] bg-white"
+              className="items-center justify-center rounded-full h-9 w-9 bg-[#f4f4f5]"
             >
-              <Ionicons name="menu-outline" size={18} color="#171717" />
+              <Ionicons name="menu-outline" size={20} color="#171717" />
             </Pressable>
           </View>
         </View>
 
-        {/* Avatar + stats */}
-        <View className="mt-6 flex-row items-center px-5">
+        {/* Avatar + stats (Instagram profile layout) */}
+        <View className="flex-row items-center px-4 mt-4">
           <Pressable onPress={() => void pickAvatar()} disabled={uploadingAvatar} className="relative">
             <View
-              className="overflow-hidden rounded-full border border-[#e5e5e5] bg-[#e5e5e5]"
-              style={{ width: 84, height: 84, borderRadius: 42 }}
+              className="overflow-hidden border-2 border-[#efefef] rounded-full bg-[#e5e5e5]"
+              style={{ width: 86, height: 86, borderRadius: 43 }}
             >
-              <RNImage source={avatarSource} style={{ width: 84, height: 84 }} resizeMode="cover" />
+              <RNImage source={avatarSource} style={{ width: 86, height: 86 }} resizeMode="cover" />
               {uploadingAvatar ? (
                 <View className="absolute inset-0 items-center justify-center bg-black/40">
                   <ActivityIndicator color="#ffffff" />
                 </View>
               ) : null}
             </View>
-            <View className="absolute -bottom-1 -right-1 h-7 w-7 items-center justify-center rounded-full border-2 border-[#fafafa] bg-[#171717]">
+            <View className="absolute items-center justify-center border-2 border-white rounded-full -bottom-1 -right-1 h-7 w-7 bg-[#0095f6]">
               <Ionicons name="camera" size={12} color="#ffffff" />
             </View>
           </Pressable>
 
-          <View className="ml-5 flex-1 flex-row justify-around">
+          <View className="flex-row justify-around flex-1 ml-4">
             {stats.map((s) => (
               <Pressable key={s.label} onPress={() => setTab(s.tab)} className="items-center">
                 <Text className="text-lg font-bold text-[#171717]">{s.value}</Text>
-                <Text className="text-[11px] text-[#71717a]">{s.label}</Text>
+                <Text className="text-[11px] text-[#8e8e93]">{s.label}</Text>
               </Pressable>
             ))}
           </View>
         </View>
 
-        {/* Info block */}
-        <View className="mt-5 px-5">
+        {/* Name + email + edit */}
+        <View className="px-4 mt-4">
           <Pressable onPress={openEditName} className="flex-row items-center gap-1.5 self-start">
             <Text className="text-base font-bold text-[#171717]">{displayName}</Text>
-            <Ionicons name="pencil" size={12} color="#71717a" />
+            <Ionicons name="pencil" size={13} color="#8e8e93" />
           </Pressable>
-          <Text className="mt-0.5 text-sm text-[#71717a]">
+          <Text className="mt-0.5 text-sm text-[#8e8e93]">
             {user?.primaryEmailAddress?.emailAddress}
           </Text>
         </View>
 
-        {/* Phone card — highlighted since it's used for payments */}
-        <Pressable
-          onPress={openEditPhone}
-          className="mx-5 mt-5 flex-row items-center rounded-2xl bg-white p-4"
-        >
-          <View className="h-10 w-10 items-center justify-center rounded-full bg-[#171717]">
-            <Ionicons name="call" size={16} color="#ffffff" />
-          </View>
-          <View className="ml-3 flex-1">
-            <Text className="text-xs font-semibold uppercase tracking-widest text-[#a1a1aa]">
-              M-Pesa phone
-            </Text>
-            <Text
-              className={`mt-0.5 text-base font-bold ${
-                savedPhone ? "text-[#171717]" : "text-[#a1a1aa]"
-              }`}
-            >
-              {savedPhone || "Add phone number"}
-            </Text>
-          </View>
-          {phoneSavedMsg ? (
-            <Text className="text-xs font-bold text-[#15803d]">Saved ✓</Text>
-          ) : (
-            <View className="flex-row items-center gap-1 rounded-full border border-[#e5e5e5] px-3 py-1.5">
-              <Ionicons name="pencil" size={12} color="#171717" />
-              <Text className="text-xs font-bold text-[#171717]">
-                {savedPhone ? "Change" : "Add"}
+        {/* Highlight cards row — Instagram highlights feel */}
+        <View className="flex-row gap-2 px-4 mt-4">
+          <Pressable
+            onPress={openEditPhone}
+            className="flex-1 p-3 border rounded-2xl border-[#efefef] bg-[#fafafa]"
+          >
+            <View className="flex-row items-center gap-1.5">
+              <View className="items-center justify-center w-7 h-7 rounded-full bg-[#171717]">
+                <Ionicons name="call" size={13} color="#ffffff" />
+              </View>
+              <Text className="text-[10px] font-semibold uppercase tracking-widest text-[#8e8e93]">
+                M-Pesa
               </Text>
             </View>
-          )}
-        </Pressable>
-
-        {/* Saved shortcut */}
-        <Pressable
-          onPress={() => router.push("/saved")}
-          className="mx-5 mt-4 flex-row items-center justify-between rounded-2xl bg-white p-4"
-        >
-          <View className="flex-row items-center gap-3">
-            <View className="h-10 w-10 items-center justify-center rounded-full bg-[#171717]">
-              <Ionicons name="heart" size={16} color="#ffffff" />
-            </View>
-            <View>
-              <Text className="text-sm font-bold text-[#171717]">Saved products</Text>
-              <Text className="text-xs text-[#71717a]">Products you liked</Text>
-            </View>
-          </View>
-          <Ionicons name="chevron-forward" size={18} color="#a1a1aa" />
-        </Pressable>
-
-        {/* Actions row */}
-        <View className="mt-4 flex-row gap-2 px-5">
-          <Pressable
-            onPress={() => openCreate("provider")}
-            className="flex-1 flex-row items-center justify-center gap-1.5 rounded-xl bg-[#171717] py-3"
-          >
-            <Ionicons name="add" size={16} color="#ffffff" />
-            <Text className="text-xs font-bold text-white">Service</Text>
+            <Text
+              className={`mt-2 text-sm font-bold ${savedPhone ? "text-[#171717]" : "text-[#a1a1aa]"}`}
+              numberOfLines={1}
+            >
+              {savedPhone || "Add phone"}
+            </Text>
+            <Text className="mt-0.5 text-[10px] font-semibold text-[#0095f6]">
+              {savedPhone ? "Change" : "Add"}
+            </Text>
           </Pressable>
+
           <Pressable
-            onPress={() => openCreate("product")}
-            className="flex-1 flex-row items-center justify-center gap-1.5 rounded-xl bg-[#171717] py-3"
+            onPress={() => router.push("/saved")}
+            className="flex-1 p-3 border rounded-2xl border-[#efefef] bg-[#fafafa]"
           >
-            <Ionicons name="add" size={16} color="#ffffff" />
-            <Text className="text-xs font-bold text-white">Product</Text>
+            <View className="flex-row items-center gap-1.5">
+              <View className="items-center justify-center w-7 h-7 rounded-full bg-[#171717]">
+                <Ionicons name="heart" size={13} color="#ffffff" />
+              </View>
+              <Text className="text-[10px] font-semibold uppercase tracking-widest text-[#8e8e93]">
+                Saved
+              </Text>
+            </View>
+            <Text className="mt-2 text-sm font-bold text-[#171717]">Products</Text>
+            <Text className="mt-0.5 text-[10px] font-semibold text-[#0095f6]">View liked</Text>
           </Pressable>
         </View>
 
-        {/* Tabs */}
-        <View className="mt-6 flex-row border-b border-[#e5e5e5]">
-          {(["services", "products", "sales"] as const).map((t) => (
-            <Pressable
-              key={t}
-              onPress={() => setTab(t)}
-              className={`flex-1 items-center py-3 ${tab === t ? "border-b-2 border-[#171717]" : ""}`}
-            >
-              <Ionicons
-                name={
-                  t === "services"
-                    ? "grid-outline"
-                    : t === "products"
-                    ? "bag-handle-outline"
-                    : "pricetag-outline"
-                }
-                size={18}
-                color={tab === t ? "#171717" : "#a1a1aa"}
-              />
-              <Text
-                className={`mt-1 text-[10px] font-bold uppercase tracking-wider ${
-                  tab === t ? "text-[#171717]" : "text-[#a1a1aa]"
+        {/* Actions row */}
+        <View className="flex-row gap-2 px-4 mt-4">
+          <Pressable
+            onPress={() => openCreate("provider")}
+            className="flex-1 flex-row items-center justify-center gap-1.5 rounded-full bg-[#171717] py-2.5"
+          >
+            <Ionicons name="add" size={15} color="#ffffff" />
+            <Text className="text-xs font-bold text-white">New service</Text>
+          </Pressable>
+          <Pressable
+            onPress={() => openCreate("product")}
+            className="flex-1 flex-row items-center justify-center gap-1.5 rounded-full border border-[#efefef] bg-[#f4f4f5] py-2.5"
+          >
+            <Ionicons name="add" size={15} color="#171717" />
+            <Text className="text-xs font-bold text-[#171717]">New product</Text>
+          </Pressable>
+        </View>
+
+        {/* Instagram-style segmented tabs */}
+        <View className="flex-row gap-2 px-4 mt-5">
+          {(["services", "products", "sales"] as const).map((t) => {
+            const active = tab === t;
+            return (
+              <Pressable
+                key={t}
+                onPress={() => setTab(t)}
+                className={`flex-1 flex-row items-center justify-center gap-1.5 rounded-full py-2 ${
+                  active ? "bg-[#171717]" : "bg-[#f4f4f5]"
                 }`}
               >
-                {t}
-              </Text>
-            </Pressable>
-          ))}
+                <Ionicons
+                  name={
+                    t === "services"
+                      ? "grid-outline"
+                      : t === "products"
+                        ? "bag-handle-outline"
+                        : "pricetag-outline"
+                  }
+                  size={14}
+                  color={active ? "#ffffff" : "#52525b"}
+                />
+                <Text
+                  className={`text-[11px] font-bold capitalize ${
+                    active ? "text-white" : "text-[#52525b]"
+                  }`}
+                >
+                  {t}
+                </Text>
+              </Pressable>
+            );
+          })}
         </View>
 
         {/* Content */}
         {loading ? (
-          <View className="mt-10 items-center">
+          <View className="items-center mt-10">
             <ActivityIndicator color="#171717" />
           </View>
         ) : error ? (
-          <View className="mx-5 mt-4 rounded-xl bg-[#fff1f2] p-4">
+          <View className="p-4 mx-4 mt-4 border rounded-xl border-[#fee2e2] bg-[#fff1f2]">
             <Text className="text-sm text-[#b42318]">{error}</Text>
             <Pressable
               onPress={() => void refresh()}
-              className="mt-3 self-start rounded-lg bg-[#171717] px-4 py-2"
+              className="self-start px-4 py-2 mt-3 rounded-lg bg-[#171717]"
             >
               <Text className="text-sm font-semibold text-white">Retry</Text>
             </Pressable>
@@ -556,13 +554,13 @@ export default function ProfileScreen() {
               onPress={() => openCreate("provider")}
             />
           ) : (
-            <View className="flex-row flex-wrap px-5 pt-3" style={{ gap: GRID_GAP }}>
+            <View className="flex-row flex-wrap mt-3" style={{ gap: GRID_GAP }}>
               {listings.providers.map((p) => (
                 <Pressable
                   key={p.id}
                   onPress={() => router.push({ pathname: "/provider/[id]", params: { id: p.id } })}
                   style={{ width: GRID_TILE, height: GRID_TILE }}
-                  className="overflow-hidden rounded-md bg-[#e5e5e5]"
+                  className="overflow-hidden bg-[#e5e5e5]"
                 >
                   <RNImage
                     source={{ uri: p.image }}
@@ -579,18 +577,18 @@ export default function ProfileScreen() {
                       e.stopPropagation?.();
                       confirmDelete("provider", p.id, p.name);
                     }}
-                    className="absolute right-1 top-1 h-7 w-7 items-center justify-center rounded-full bg-black/60"
+                    className="absolute items-center justify-center w-6 h-6 rounded-full right-1 top-1 bg-black/60"
                   >
-                    <Ionicons name="trash-outline" size={12} color="#ffffff" />
+                    <Ionicons name="trash-outline" size={11} color="#ffffff" />
                   </Pressable>
                   <Pressable
                     onPress={(e) => {
                       e.stopPropagation?.();
                       openEditProvider(p);
                     }}
-                    className="absolute left-1 top-1 h-7 w-7 items-center justify-center rounded-full bg-black/60"
+                    className="absolute items-center justify-center w-6 h-6 rounded-full left-1 top-1 bg-black/60"
                   >
-                    <Ionicons name="create-outline" size={12} color="#ffffff" />
+                    <Ionicons name="create-outline" size={11} color="#ffffff" />
                   </Pressable>
                 </Pressable>
               ))}
@@ -606,13 +604,13 @@ export default function ProfileScreen() {
               onPress={() => openCreate("product")}
             />
           ) : (
-            <View className="flex-row flex-wrap px-5 pt-3" style={{ gap: GRID_GAP }}>
+            <View className="flex-row flex-wrap mt-3" style={{ gap: GRID_GAP }}>
               {listings.products.map((p) => (
                 <Pressable
                   key={p.id}
                   onPress={() => router.push({ pathname: "/product/[id]", params: { id: p.id } })}
                   style={{ width: GRID_TILE, height: GRID_TILE }}
-                  className="overflow-hidden rounded-md bg-[#e5e5e5]"
+                  className="overflow-hidden bg-[#e5e5e5]"
                 >
                   <RNImage
                     source={{ uri: p.image }}
@@ -629,18 +627,18 @@ export default function ProfileScreen() {
                       e.stopPropagation?.();
                       confirmDelete("product", p.id, p.name);
                     }}
-                    className="absolute right-1 top-1 h-7 w-7 items-center justify-center rounded-full bg-black/60"
+                    className="absolute items-center justify-center w-6 h-6 rounded-full right-1 top-1 bg-black/60"
                   >
-                    <Ionicons name="trash-outline" size={12} color="#ffffff" />
+                    <Ionicons name="trash-outline" size={11} color="#ffffff" />
                   </Pressable>
                   <Pressable
                     onPress={(e) => {
                       e.stopPropagation?.();
                       openEditProduct(p);
                     }}
-                    className="absolute left-1 top-1 h-7 w-7 items-center justify-center rounded-full bg-black/60"
+                    className="absolute items-center justify-center w-6 h-6 rounded-full left-1 top-1 bg-black/60"
                   >
-                    <Ionicons name="create-outline" size={12} color="#ffffff" />
+                    <Ionicons name="create-outline" size={11} color="#ffffff" />
                   </Pressable>
                 </Pressable>
               ))}
@@ -651,19 +649,20 @@ export default function ProfileScreen() {
         )}
       </ScrollView>
 
-      {/* Seller form modal */}
+      {/* Seller form modal — fixed bottom safe area */}
       <Modal
         visible={formMode !== "none"}
         animationType="slide"
         transparent
         onRequestClose={closeForm}
       >
-        <View className="flex-1 justify-end bg-black/50">
+        <View className="justify-end flex-1 bg-black/50">
           <KeyboardAvoidingView
             behavior={Platform.OS === "ios" ? "padding" : undefined}
             className="max-h-[92%] rounded-t-3xl bg-white"
+            style={{ paddingBottom: insets.bottom }}
           >
-            <View className="flex-row items-center justify-between border-b border-[#e5e5e5] px-5 py-4">
+            <View className="flex-row items-center justify-between px-5 py-4 border-b border-[#efefef]">
               <Text className="text-lg font-bold text-[#171717]">
                 {editingId
                   ? formMode === "provider"
@@ -677,7 +676,13 @@ export default function ProfileScreen() {
                 <Ionicons name="close" size={22} color="#171717" />
               </Pressable>
             </View>
-            <ScrollView contentContainerClassName="p-5 pb-10" keyboardShouldPersistTaps="handled">
+            <ScrollView
+              contentContainerStyle={{
+                padding: 20,
+                paddingBottom: Math.max(insets.bottom, 24) + 40,
+              }}
+              keyboardShouldPersistTaps="handled"
+            >
               <SellerForm
                 mode={formMode as "provider" | "product"}
                 onSubmit={handleCreate}
@@ -697,10 +702,11 @@ export default function ProfileScreen() {
         transparent
         onRequestClose={() => setEditMode("none")}
       >
-        <View className="flex-1 justify-end bg-black/50">
+        <View className="justify-end flex-1 bg-black/50">
           <KeyboardAvoidingView
             behavior={Platform.OS === "ios" ? "padding" : undefined}
-            className="rounded-t-3xl bg-white p-5"
+            className="p-5 bg-white rounded-t-3xl"
+            style={{ paddingBottom: Math.max(insets.bottom, 20) }}
           >
             <View className="flex-row items-center justify-between">
               <Text className="text-lg font-bold text-[#171717]">
@@ -710,7 +716,7 @@ export default function ProfileScreen() {
                 <Ionicons name="close" size={22} color="#171717" />
               </Pressable>
             </View>
-            <Text className="mt-1 text-xs text-[#71717a]">
+            <Text className="mt-1 text-xs text-[#8e8e93]">
               {editMode === "phone"
                 ? "Used for checkout payments, bookings and payouts."
                 : "Shown on your listings and profile."}
@@ -721,14 +727,15 @@ export default function ProfileScreen() {
               onChangeText={setTempValue}
               placeholder={editMode === "phone" ? "07XX XXX XXX" : "Your display name"}
               keyboardType={editMode === "phone" ? "phone-pad" : "default"}
-              className="mt-4 h-12 rounded-xl border border-[#dedede] bg-white px-4 text-base text-[#171717]"
+              placeholderTextColor="#a1a1aa"
+              className="h-12 px-4 mt-4 text-base bg-[#fafafa] border rounded-xl border-[#efefef] text-[#171717]"
             />
-            <View className="mt-4 flex-row gap-2">
+            <View className="flex-row gap-2 mt-4">
               <Pressable
                 onPress={() => setEditMode("none")}
-                className="flex-1 rounded-xl border border-[#e5e5e5] py-3"
+                className="flex-1 py-3 border rounded-xl border-[#efefef]"
               >
-                <Text className="text-center text-sm font-semibold text-[#171717]">Cancel</Text>
+                <Text className="text-sm font-semibold text-center text-[#171717]">Cancel</Text>
               </Pressable>
               <Pressable
                 onPress={() => {
@@ -737,10 +744,10 @@ export default function ProfileScreen() {
                 }}
                 disabled={savingPhone || savingName}
                 className={`flex-1 rounded-xl py-3 ${
-                  savingPhone || savingName ? "bg-[#d4d4d8]" : "bg-[#171717]"
+                  savingPhone || savingName ? "bg-[#d4d4d8]" : "bg-[#0095f6]"
                 }`}
               >
-                <Text className="text-center text-sm font-bold text-white">
+                <Text className="text-sm font-bold text-center text-white">
                   {savingPhone || savingName ? "Saving..." : "Save"}
                 </Text>
               </Pressable>
@@ -767,11 +774,11 @@ function EmptyState({
 }) {
   return (
     <View className="items-center px-8 py-16">
-      <View className="h-16 w-16 items-center justify-center rounded-full border border-[#171717]">
-        <Ionicons name={icon as any} size={26} color="#171717" />
+      <View className="items-center justify-center rounded-full h-16 w-16 bg-[#f4f4f5]">
+        <Ionicons name={icon as any} size={26} color="#71717a" />
       </View>
       <Text className="mt-4 text-lg font-bold text-[#171717]">{title}</Text>
-      <Text className="mt-2 text-center text-sm text-[#71717a]">{body}</Text>
+      <Text className="mt-2 text-center text-sm text-[#8e8e93]">{body}</Text>
       <Pressable onPress={onPress} className="mt-5 rounded-full bg-[#171717] px-5 py-2.5">
         <Text className="text-xs font-bold text-white">{cta}</Text>
       </Pressable>
@@ -784,11 +791,11 @@ function SalesTab({ bookings, orders }: { bookings: any[]; orders: any[] }) {
   if (!hasAny) {
     return (
       <View className="items-center px-8 py-16">
-        <View className="h-16 w-16 items-center justify-center rounded-full border border-[#171717]">
-          <Ionicons name="pricetag-outline" size={26} color="#171717" />
+        <View className="items-center justify-center rounded-full h-16 w-16 bg-[#f4f4f5]">
+          <Ionicons name="pricetag-outline" size={26} color="#71717a" />
         </View>
         <Text className="mt-4 text-lg font-bold text-[#171717]">No sales yet</Text>
-        <Text className="mt-2 text-center text-sm text-[#71717a]">
+        <Text className="mt-2 text-center text-sm text-[#8e8e93]">
           When customers book your service or buy your product, they'll appear here.
         </Text>
       </View>
@@ -799,16 +806,16 @@ function SalesTab({ bookings, orders }: { bookings: any[]; orders: any[] }) {
     status === "confirmed" || status === "paid"
       ? "text-[#15803d]"
       : status === "completed" || status === "delivered"
-        ? "text-[#171717]"
+        ? "text-[#3730a3]"
         : status === "cancelled"
           ? "text-[#b42318]"
-          : "text-[#a16207]";
+          : "text-[#92400e]";
 
   return (
-    <View className="px-5 pt-4">
+    <View className="px-4 pt-3">
       {bookings.length > 0 && (
         <>
-          <Text className="mb-2 text-xs font-bold uppercase tracking-widest text-[#a1a1aa]">
+          <Text className="mb-2 mt-2 text-[11px] font-bold uppercase tracking-widest text-[#8e8e93]">
             Service bookings ({bookings.length})
           </Text>
           {bookings.map((b) => (
@@ -819,21 +826,23 @@ function SalesTab({ bookings, orders }: { bookings: any[]; orders: any[] }) {
                   ? router.push({ pathname: "/provider/[id]", params: { id: b.provider_id } })
                   : undefined
               }
-              className="mb-2 flex-row items-center rounded-2xl bg-white p-3"
+              className="flex-row items-center p-3 mb-2 border rounded-2xl border-[#efefef] bg-white"
             >
               <RNImage
                 source={{ uri: b.listing_image }}
                 style={{ width: 52, height: 52, borderRadius: 26 }}
                 resizeMode="cover"
               />
-              <View className="ml-3 flex-1">
-                <Text className="text-sm font-bold text-[#171717]">{b.listing_name}</Text>
-                <Text className="text-xs text-[#71717a]">{b.slot}</Text>
-                <Text className="mt-0.5 text-xs text-[#52525b]">
+              <View className="flex-1 ml-3">
+                <Text className="text-sm font-bold text-[#171717]" numberOfLines={1}>
+                  {b.listing_name}
+                </Text>
+                <Text className="text-xs text-[#8e8e93]">{b.slot}</Text>
+                <Text className="mt-0.5 text-xs font-bold text-[#171717]">
                   KES {(b.amount ?? 1500).toLocaleString()}
                 </Text>
               </View>
-              <Text className={`text-xs font-semibold ${statusColor(b.status)}`}>{b.status}</Text>
+              <Text className={`text-xs font-bold ${statusColor(b.status)}`}>{b.status}</Text>
             </Pressable>
           ))}
         </>
@@ -841,7 +850,7 @@ function SalesTab({ bookings, orders }: { bookings: any[]; orders: any[] }) {
 
       {orders.length > 0 && (
         <>
-          <Text className="mb-2 mt-4 text-xs font-bold uppercase tracking-widest text-[#a1a1aa]">
+          <Text className="mb-2 mt-4 text-[11px] font-bold uppercase tracking-widest text-[#8e8e93]">
             Product orders ({orders.length})
           </Text>
           {orders.map((o) => (
@@ -852,21 +861,23 @@ function SalesTab({ bookings, orders }: { bookings: any[]; orders: any[] }) {
                   ? router.push({ pathname: "/product/[id]", params: { id: o.product_id } })
                   : undefined
               }
-              className="mb-2 flex-row items-center rounded-2xl bg-white p-3"
+              className="flex-row items-center p-3 mb-2 border rounded-2xl border-[#efefef] bg-white"
             >
               <RNImage
                 source={{ uri: o.listing_image }}
                 style={{ width: 52, height: 52, borderRadius: 26 }}
                 resizeMode="cover"
               />
-              <View className="ml-3 flex-1">
-                <Text className="text-sm font-bold text-[#171717]">{o.listing_name}</Text>
-                <Text className="text-xs text-[#71717a]">Phone: {o.phone}</Text>
-                <Text className="mt-0.5 text-xs text-[#52525b]">
+              <View className="flex-1 ml-3">
+                <Text className="text-sm font-bold text-[#171717]" numberOfLines={1}>
+                  {o.listing_name}
+                </Text>
+                <Text className="text-xs text-[#8e8e93]">Phone: {o.phone}</Text>
+                <Text className="mt-0.5 text-xs font-bold text-[#171717]">
                   KES {o.amount.toLocaleString()}
                 </Text>
               </View>
-              <Text className={`text-xs font-semibold ${statusColor(o.status)}`}>{o.status}</Text>
+              <Text className={`text-xs font-bold ${statusColor(o.status)}`}>{o.status}</Text>
             </Pressable>
           ))}
         </>
@@ -874,4 +885,3 @@ function SalesTab({ bookings, orders }: { bookings: any[]; orders: any[] }) {
     </View>
   );
 }
-

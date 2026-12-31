@@ -352,7 +352,6 @@ app.post("/api/bookings", requireUser, async (req, res) => {
   const owner = ownerRows[0];
   const providerName = owner?.name ?? "the provider";
 
-  // Notify buyer
   await notify(
     res.locals.userId as string,
     "booking_created",
@@ -362,7 +361,6 @@ app.post("/api/bookings", requireUser, async (req, res) => {
     data.providerId,
   );
 
-  // Notify provider owner
   if (owner?.owner_id) {
     await notify(
       owner.owner_id,
@@ -377,7 +375,6 @@ app.post("/api/bookings", requireUser, async (req, res) => {
   res.status(201).json(rows[0]);
 });
 
-// Owner: list bookings for one of my providers
 app.get("/api/providers/:id/bookings", requireUser, async (req, res) => {
   const owner = res.locals.userId as string;
   const rows = await sql`
@@ -391,7 +388,6 @@ app.get("/api/providers/:id/bookings", requireUser, async (req, res) => {
   res.json(rows);
 });
 
-// Owner: update booking status + notify buyer
 app.patch("/api/bookings/:id", requireUser, async (req, res) => {
   const data = z
     .object({ status: z.enum(["pending", "confirmed", "completed", "cancelled"]) })
@@ -418,7 +414,6 @@ app.patch("/api/bookings/:id", requireUser, async (req, res) => {
   res.json({ id: b.id, status: b.status });
 });
 
-// Customer: my bookings
 app.get("/api/me/bookings", requireUser, async (_req, res) => {
   const user = res.locals.userId as string;
   const rows = await sql`
@@ -436,7 +431,6 @@ app.get("/api/me/bookings", requireUser, async (_req, res) => {
 // ORDERS
 // =====================================================
 
-// Owner: list orders for one of my products
 app.get("/api/products/:id/orders", requireUser, async (req, res) => {
   const owner = res.locals.userId as string;
   const rows = await sql`
@@ -450,7 +444,6 @@ app.get("/api/products/:id/orders", requireUser, async (req, res) => {
   res.json(rows);
 });
 
-// Owner: update order status + notify buyer
 app.patch("/api/orders/:id", requireUser, async (req, res) => {
   const data = z
     .object({ status: z.enum(["pending", "paid", "delivered", "cancelled"]) })
@@ -477,7 +470,6 @@ app.patch("/api/orders/:id", requireUser, async (req, res) => {
   res.json({ id: o.id, status: o.status });
 });
 
-// Customer: my orders
 app.get("/api/me/orders", requireUser, async (_req, res) => {
   const user = res.locals.userId as string;
   const rows = await sql`
@@ -491,7 +483,6 @@ app.get("/api/me/orders", requireUser, async (_req, res) => {
   res.json(rows);
 });
 
-// Owner: sales summary — the fixed query
 app.get("/api/me/sales", requireUser, async (_req, res) => {
   const owner = res.locals.userId as string;
   const [bookings, orders] = await Promise.all([
@@ -563,7 +554,6 @@ app.post("/api/payments/mpesa/stkpush", requireUser, async (req, res) => {
     }),
   }).then((r) => r.json());
 
-  // If a product was specified, create an order linked to this payment
   let orderId: string | null = null;
   if (data.productId) {
     const orderRows = await sql`
@@ -846,7 +836,6 @@ async function runBookingReminders() {
 setTimeout(() => void runBookingReminders(), 6000);
 setInterval(() => void runBookingReminders(), 15 * 60 * 1000);
 
-
 // =====================================================
 // SAVED PRODUCTS
 // =====================================================
@@ -868,6 +857,10 @@ app.post("/api/me/saved-products", requireUser, async (req, res) => {
   try {
     const data = z.object({ productId: z.string().uuid() }).parse(req.body);
     const user = res.locals.userId as string;
+    const exists = await sql`select id from products where id = ${data.productId} limit 1`;
+    if (exists.length === 0) {
+      return res.status(404).json({ error: "Product not found" });
+    }
     const rows = await sql`
       insert into saved_products (clerk_user_id, product_id)
       values (${user}, ${data.productId})
@@ -903,8 +896,69 @@ app.get("/api/me/saved-products/:productId", requireUser, async (req, res) => {
     res.json({ saved: false });
   }
 });
+
+// =====================================================
+// SAVED PROVIDERS (SERVICES)
+// =====================================================
+
+app.get("/api/me/saved-providers", requireUser, async (_req, res) => {
+  const user = res.locals.userId as string;
+  const rows = await sql`
+    select p.id, p.name, p.category, p.location, p.rating::float, p.image, p.images,
+           p.description, p.available_days, p.available_start, p.available_end,
+           p.created_at, sp.created_at as saved_at
+    from saved_providers sp
+    join providers p on p.id = sp.provider_id
+    where sp.clerk_user_id = ${user}
+    order by sp.created_at desc
+  `;
+  res.json(rows);
+});
+
+app.post("/api/me/saved-providers", requireUser, async (req, res) => {
+  try {
+    const data = z.object({ providerId: z.string().uuid() }).parse(req.body);
+    const user = res.locals.userId as string;
+
+    const exists = await sql`select id from providers where id = ${data.providerId} limit 1`;
+    if (exists.length === 0) {
+      return res.status(404).json({ error: "Provider not found" });
+    }
+
+    const rows = await sql`
+      insert into saved_providers (clerk_user_id, provider_id)
+      values (${user}, ${data.providerId})
+      on conflict (clerk_user_id, provider_id) do nothing
+      returning id
+    `;
+    res.status(201).json({ ok: true, id: rows[0]?.id ?? null });
+  } catch (e) {
+    console.error("[saved-providers POST] error:", e);
+    res.status(400).json({ error: e instanceof Error ? e.message : "Could not save" });
+  }
+});
+
+app.delete("/api/me/saved-providers/:providerId", requireUser, async (req, res) => {
+  const user = res.locals.userId as string;
+  await sql`
+    delete from saved_providers
+    where clerk_user_id = ${user} and provider_id = ${req.params.providerId}
+  `;
+  res.status(200).json({ ok: true });
+});
+
+app.get("/api/me/saved-providers/:providerId", requireUser, async (req, res) => {
+  try {
+    const user = res.locals.userId as string;
+    const rows = await sql`
+      select id from saved_providers
+      where clerk_user_id = ${user} and provider_id = ${req.params.providerId}
+      limit 1
+    `;
+    res.json({ saved: rows.length > 0 });
+  } catch {
+    res.json({ saved: false });
+  }
+});
+
 app.listen(port, "0.0.0.0", () => console.log(`Victor API listening on ${port}`));
-
-
-
-

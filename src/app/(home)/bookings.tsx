@@ -2,23 +2,49 @@
 import { router, useFocusEffect, useNavigation } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { Image as ExpoImage } from "expo-image";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
-  ActivityIndicator,
   Pressable,
   RefreshControl,
   ScrollView,
   Text,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { marketplaceApi } from "../../lib/api";
+import { SkeletonBlock } from "../../components/skeleton";
 
 type Tab = "my-bookings" | "my-orders" | "sales";
+
+function RowSkeleton() {
+  return (
+    <View className="flex-row items-center p-3 mb-2.5 border rounded-2xl border-[#efefef] bg-white">
+      <SkeletonBlock width={56} height={56} borderRadius={28} />
+      <View className="flex-1 gap-2 ml-3">
+        <SkeletonBlock width={140} height={12} />
+        <SkeletonBlock width={90} height={10} />
+        <SkeletonBlock width={70} height={10} />
+      </View>
+      <SkeletonBlock width={64} height={22} borderRadius={11} />
+    </View>
+  );
+}
+
+function ListSkeleton() {
+  return (
+    <View className="px-4 pt-3">
+      <RowSkeleton />
+      <RowSkeleton />
+      <RowSkeleton />
+      <RowSkeleton />
+    </View>
+  );
+}
 
 export default function BookingsScreen() {
   const { getToken } = useAuth();
   const navigation = useNavigation();
+  const insets = useSafeAreaInsets();
   const [tab, setTab] = useState<Tab>("my-bookings");
   const [myBookings, setMyBookings] = useState<any[]>([]);
   const [myOrders, setMyOrders] = useState<any[]>([]);
@@ -28,8 +54,8 @@ export default function BookingsScreen() {
   });
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [unread, setUnread] = useState(0);
 
-  // Update bottom tab label to match the active sub-tab
   useEffect(() => {
     const label =
       tab === "my-bookings" ? "Bookings" : tab === "my-orders" ? "Orders" : "Sales";
@@ -40,14 +66,16 @@ export default function BookingsScreen() {
 
   const load = useCallback(async () => {
     try {
-      const [b, o, s] = await Promise.all([
+      const [b, o, s, n] = await Promise.all([
         marketplaceApi.myBookings(getToken).catch(() => []),
         marketplaceApi.myOrders(getToken).catch(() => []),
         marketplaceApi.mySales(getToken).catch(() => ({ bookings: [], orders: [] })),
+        marketplaceApi.notifications(getToken).catch(() => ({ unreadCount: 0 })),
       ]);
       setMyBookings(b);
       setMyOrders(o);
       setSales(s);
+      setUnread(n?.unreadCount ?? 0);
     } catch {
     } finally {
       setLoading(false);
@@ -55,7 +83,6 @@ export default function BookingsScreen() {
     }
   }, [getToken]);
 
-  // Reload whenever the sub-tab changes
   useEffect(() => {
     void load();
   }, [tab, load]);
@@ -72,17 +99,64 @@ export default function BookingsScreen() {
     if (status === "completed" || status === "delivered")
       return { bg: "bg-[#e0e7ff]", text: "text-[#3730a3]", icon: "checkmark-done-circle" as const };
     if (status === "cancelled")
-      return { bg: "bg-[#fee2e2]", text: "text-[#b42318]", icon: "close-circle" as const };
+      return { bg: "bg-[#f4f4f5]", text: "text-[#52525b]", icon: "close-circle" as const };
     return { bg: "bg-[#fef3c7]", text: "text-[#92400e]", icon: "time" as const };
   };
 
-  const hasAny = myBookings.length + myOrders.length > 0;
+  const activeTitle =
+    tab === "my-bookings" ? "Bookings" : tab === "my-orders" ? "Orders" : "Sales";
 
   return (
-    <SafeAreaView className="flex-1 bg-[#fafafa]" edges={["top"]}>
+    <SafeAreaView className="flex-1 bg-white" edges={["top"]}>
+      {/* Header */}
+      <View className="flex-row items-center justify-between px-4 py-3 border-b border-[#efefef]">
+        <Text className="text-2xl font-bold text-[#171717]">{activeTitle}</Text>
+        <Pressable
+          onPress={() => router.push("/notifications")}
+          className="relative items-center justify-center rounded-full h-9 w-9 bg-[#f4f4f5]"
+        >
+          <Ionicons name="notifications-outline" size={20} color="#171717" />
+          {unread > 0 ? (
+            <View className="absolute -right-0.5 -top-0.5 min-w-[16px] items-center justify-center rounded-full bg-[#171717] px-1">
+              <Text className="text-[9px] font-bold text-white">
+                {unread > 99 ? "99+" : unread}
+              </Text>
+            </View>
+          ) : null}
+        </Pressable>
+      </View>
+
+      {/* Segmented sub-tabs */}
+      <View className="flex-row gap-2 px-4 pt-3 pb-2 bg-white">
+        {[
+          { key: "my-bookings" as Tab, label: "Bookings", icon: "calendar-outline" as const, count: myBookings.length },
+          { key: "my-orders" as Tab, label: "Orders", icon: "bag-handle-outline" as const, count: myOrders.length },
+          { key: "sales" as Tab, label: "Sales", icon: "pricetag-outline" as const, count: sales.bookings.length + sales.orders.length },
+        ].map((t) => {
+          const active = tab === t.key;
+          return (
+            <Pressable
+              key={t.key}
+              onPress={() => setTab(t.key)}
+              className={`flex-1 flex-row items-center justify-center gap-1.5 rounded-full py-2 ${
+                active ? "bg-[#171717]" : "bg-[#f4f4f5]"
+              }`}
+            >
+              <Ionicons name={t.icon} size={15} color={active ? "#ffffff" : "#52525b"} />
+              <Text
+                className={`text-[11px] font-bold ${active ? "text-white" : "text-[#52525b]"}`}
+              >
+                {t.label}
+                {t.count > 0 ? ` ${t.count}` : ""}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerClassName="pb-24"
+        contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 16) + 32 }}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -90,60 +164,12 @@ export default function BookingsScreen() {
               setRefreshing(true);
               void load();
             }}
+            tintColor="#171717"
           />
         }
       >
-        {/* Header — title follows active sub-tab */}
-        <View className="flex-row items-center justify-between px-5 pt-3">
-          <View>
-            <Text className="text-3xl font-bold text-[#171717]">
-              {tab === "my-bookings" ? "Bookings" : tab === "my-orders" ? "Orders" : "Sales"}
-            </Text>
-            <Text className="mt-0.5 text-xs font-semibold uppercase tracking-widest text-[#a1a1aa]">
-              {tab === "my-bookings"
-                ? "Your upcoming service bookings"
-                : tab === "my-orders"
-                  ? "Your product orders"
-                  : "Bookings and orders on your listings"}
-            </Text>
-          </View>
-          <Pressable
-            onPress={() => router.push("/notifications")}
-            className="h-10 w-10 items-center justify-center rounded-full border border-[#e5e5e5] bg-white"
-          >
-            <Ionicons name="notifications-outline" size={18} color="#171717" />
-          </Pressable>
-        </View>
-
-        {/* Sub-tabs */}
-        <View className="mt-4 flex-row border-b border-[#e5e5e5]">
-          {[
-            { key: "my-bookings" as Tab, label: "Bookings", icon: "calendar-outline" as const, count: myBookings.length },
-            { key: "my-orders" as Tab, label: "Orders", icon: "bag-handle-outline" as const, count: myOrders.length },
-            { key: "sales" as Tab, label: "Sales", icon: "pricetag-outline" as const, count: sales.bookings.length + sales.orders.length },
-          ].map((t) => (
-            <Pressable
-              key={t.key}
-              onPress={() => setTab(t.key)}
-              className={`flex-1 items-center py-3 ${tab === t.key ? "border-b-2 border-[#171717]" : ""}`}
-            >
-              <Ionicons name={t.icon} size={18} color={tab === t.key ? "#171717" : "#a1a1aa"} />
-              <Text
-                className={`mt-1 text-[10px] font-bold uppercase tracking-wider ${
-                  tab === t.key ? "text-[#171717]" : "text-[#a1a1aa]"
-                }`}
-              >
-                {t.label}
-                {t.count > 0 ? ` (${t.count})` : ""}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
-
         {loading ? (
-          <View className="mt-10 items-center">
-            <ActivityIndicator color="#171717" />
-          </View>
+          <ListSkeleton />
         ) : tab === "my-bookings" ? (
           myBookings.length === 0 ? (
             <EmptyBlock
@@ -154,7 +180,7 @@ export default function BookingsScreen() {
               onPress={() => router.push("/(home)/explore")}
             />
           ) : (
-            <View className="gap-3 px-5 pt-4">
+            <View className="gap-2.5 px-4 pt-3">
               {myBookings.map((b) => {
                 const m = statusMeta(b.status);
                 return (
@@ -165,37 +191,38 @@ export default function BookingsScreen() {
                         ? router.push({ pathname: "/provider/[id]", params: { id: b.provider_id } })
                         : undefined
                     }
-                    className="overflow-hidden rounded-2xl bg-white"
+                    className="flex-row items-center p-3 border rounded-2xl border-[#efefef] bg-white"
                   >
-                    <View className="flex-row items-center p-3">
-                      <ExpoImage
-                        source={{ uri: b.provider_image }}
-                        style={{ width: 56, height: 56, borderRadius: 28 }}
-                        contentFit="cover"
+                    <ExpoImage
+                      source={{ uri: b.provider_image }}
+                      style={{ width: 56, height: 56, borderRadius: 28 }}
+                      contentFit="cover"
+                      transition={200}
+                    />
+                    <View className="flex-1 ml-3">
+                      <Text className="text-sm font-bold text-[#171717]" numberOfLines={1}>
+                        {b.provider_name}
+                      </Text>
+                      <Text className="mt-0.5 text-xs text-[#8e8e93]">{b.slot}</Text>
+                      <Text className="mt-1 text-xs font-bold text-[#171717]">
+                        KES {(b.amount ?? 1500).toLocaleString()}
+                      </Text>
+                    </View>
+                    <View className={`flex-row items-center gap-1 rounded-full px-2 py-1 ${m.bg}`}>
+                      <Ionicons
+                        name={m.icon}
+                        size={11}
+                        color={
+                          m.text.includes("15803d")
+                            ? "#15803d"
+                            : m.text.includes("52525b")
+                              ? "#52525b"
+                              : m.text.includes("3730a3")
+                                ? "#3730a3"
+                                : "#92400e"
+                        }
                       />
-                      <View className="ml-3 flex-1">
-                        <Text className="text-sm font-bold text-[#171717]">{b.provider_name}</Text>
-                        <Text className="mt-0.5 text-xs text-[#71717a]">{b.slot}</Text>
-                        <Text className="mt-1 text-xs font-semibold text-[#52525b]">
-                          KES {(b.amount ?? 1500).toLocaleString()}
-                        </Text>
-                      </View>
-                      <View className={`flex-row items-center gap-1 rounded-full px-2 py-1 ${m.bg}`}>
-                        <Ionicons
-                          name={m.icon}
-                          size={11}
-                          color={
-                            m.text.includes("15803d")
-                              ? "#15803d"
-                              : m.text.includes("b42318")
-                                ? "#b42318"
-                                : m.text.includes("3730a3")
-                                  ? "#3730a3"
-                                  : "#92400e"
-                          }
-                        />
-                        <Text className={`text-[10px] font-bold ${m.text}`}>{b.status}</Text>
-                      </View>
+                      <Text className={`text-[10px] font-bold ${m.text}`}>{b.status}</Text>
                     </View>
                   </Pressable>
                 );
@@ -212,7 +239,7 @@ export default function BookingsScreen() {
               onPress={() => router.push("/(home)/explore")}
             />
           ) : (
-            <View className="gap-3 px-5 pt-4">
+            <View className="gap-2.5 px-4 pt-3">
               {myOrders.map((o) => {
                 const m = statusMeta(o.status);
                 return (
@@ -223,39 +250,40 @@ export default function BookingsScreen() {
                         ? router.push({ pathname: "/product/[id]", params: { id: o.product_id } })
                         : undefined
                     }
-                    className="overflow-hidden rounded-2xl bg-white"
+                    className="flex-row items-center p-3 border rounded-2xl border-[#efefef] bg-white"
                   >
-                    <View className="flex-row items-center p-3">
-                      <ExpoImage
-                        source={{ uri: o.product_image }}
-                        style={{ width: 56, height: 56, borderRadius: 28 }}
-                        contentFit="cover"
+                    <ExpoImage
+                      source={{ uri: o.product_image }}
+                      style={{ width: 56, height: 56, borderRadius: 28 }}
+                      contentFit="cover"
+                      transition={200}
+                    />
+                    <View className="flex-1 ml-3">
+                      <Text className="text-sm font-bold text-[#171717]" numberOfLines={1}>
+                        {o.product_name}
+                      </Text>
+                      <Text className="mt-0.5 text-xs text-[#8e8e93]">
+                        Order #{String(o.id).slice(0, 6)}
+                      </Text>
+                      <Text className="mt-1 text-xs font-bold text-[#171717]">
+                        KES {o.amount.toLocaleString()}
+                      </Text>
+                    </View>
+                    <View className={`flex-row items-center gap-1 rounded-full px-2 py-1 ${m.bg}`}>
+                      <Ionicons
+                        name={m.icon}
+                        size={11}
+                        color={
+                          m.text.includes("15803d")
+                            ? "#15803d"
+                            : m.text.includes("52525b")
+                              ? "#52525b"
+                              : m.text.includes("3730a3")
+                                ? "#3730a3"
+                                : "#92400e"
+                        }
                       />
-                      <View className="ml-3 flex-1">
-                        <Text className="text-sm font-bold text-[#171717]">{o.product_name}</Text>
-                        <Text className="mt-0.5 text-xs text-[#71717a]">
-                          Order #{o.id.slice(0, 6)}
-                        </Text>
-                        <Text className="mt-1 text-xs font-semibold text-[#52525b]">
-                          KES {o.amount.toLocaleString()}
-                        </Text>
-                      </View>
-                      <View className={`flex-row items-center gap-1 rounded-full px-2 py-1 ${m.bg}`}>
-                        <Ionicons
-                          name={m.icon}
-                          size={11}
-                          color={
-                            m.text.includes("15803d")
-                              ? "#15803d"
-                              : m.text.includes("b42318")
-                                ? "#b42318"
-                                : m.text.includes("3730a3")
-                                  ? "#3730a3"
-                                  : "#92400e"
-                          }
-                        />
-                        <Text className={`text-[10px] font-bold ${m.text}`}>{o.status}</Text>
-                      </View>
+                      <Text className={`text-[10px] font-bold ${m.text}`}>{o.status}</Text>
                     </View>
                   </Pressable>
                 );
@@ -285,11 +313,11 @@ function EmptyBlock({
 }) {
   return (
     <View className="items-center px-8 py-16">
-      <View className="h-16 w-16 items-center justify-center rounded-full border border-[#171717]">
-        <Ionicons name={icon as any} size={26} color="#171717" />
+      <View className="items-center justify-center bg-[#f4f4f5] rounded-full h-16 w-16">
+        <Ionicons name={icon as any} size={26} color="#71717a" />
       </View>
       <Text className="mt-4 text-lg font-bold text-[#171717]">{title}</Text>
-      <Text className="mt-2 text-center text-sm text-[#71717a]">{body}</Text>
+      <Text className="mt-2 text-center text-sm text-[#8e8e93]">{body}</Text>
       <Pressable onPress={onPress} className="mt-5 rounded-full bg-[#171717] px-5 py-2.5">
         <Text className="text-xs font-bold text-white">{cta}</Text>
       </Pressable>
@@ -317,14 +345,14 @@ function SalesView({ bookings, orders }: { bookings: any[]; orders: any[] }) {
       : status === "completed" || status === "delivered"
         ? "text-[#3730a3]"
         : status === "cancelled"
-          ? "text-[#b42318]"
+          ? "text-[#52525b]"
           : "text-[#92400e]";
 
   return (
-    <View className="px-5 pt-4">
+    <View className="px-4 pt-3">
       {bookings.length > 0 && (
         <>
-          <Text className="mb-2 text-xs font-bold uppercase tracking-widest text-[#a1a1aa]">
+          <Text className="mb-2 mt-2 text-[11px] font-bold uppercase tracking-widest text-[#8e8e93]">
             Bookings on my services ({bookings.length})
           </Text>
           {bookings.map((b) => (
@@ -335,23 +363,26 @@ function SalesView({ bookings, orders }: { bookings: any[]; orders: any[] }) {
                   ? router.push({ pathname: "/provider/[id]", params: { id: b.provider_id } })
                   : undefined
               }
-              className="mb-2 flex-row items-center rounded-2xl bg-white p-3"
+              className="flex-row items-center p-3 mb-2 border rounded-2xl border-[#efefef] bg-white"
             >
               <ExpoImage
                 source={{ uri: b.listing_image }}
                 style={{ width: 52, height: 52, borderRadius: 26 }}
                 contentFit="cover"
+                transition={200}
               />
-              <View className="ml-3 flex-1">
-                <Text className="text-sm font-bold text-[#171717]">{b.listing_name}</Text>
-                <Text className="text-xs text-[#71717a]">
+              <View className="flex-1 ml-3">
+                <Text className="text-sm font-bold text-[#171717]" numberOfLines={1}>
+                  {b.listing_name}
+                </Text>
+                <Text className="text-xs text-[#8e8e93]">
                   {b.slot} · {b.phone}
                 </Text>
-                <Text className="mt-0.5 text-xs font-semibold text-[#52525b]">
+                <Text className="mt-0.5 text-xs font-bold text-[#171717]">
                   KES {(b.amount ?? 1500).toLocaleString()}
                 </Text>
               </View>
-              <Text className={`text-xs font-semibold ${statusColor(b.status)}`}>{b.status}</Text>
+              <Text className={`text-xs font-bold ${statusColor(b.status)}`}>{b.status}</Text>
             </Pressable>
           ))}
         </>
@@ -359,7 +390,7 @@ function SalesView({ bookings, orders }: { bookings: any[]; orders: any[] }) {
 
       {orders.length > 0 && (
         <>
-          <Text className="mb-2 mt-4 text-xs font-bold uppercase tracking-widest text-[#a1a1aa]">
+          <Text className="mb-2 mt-4 text-[11px] font-bold uppercase tracking-widest text-[#8e8e93]">
             Orders on my products ({orders.length})
           </Text>
           {orders.map((o) => (
@@ -370,21 +401,24 @@ function SalesView({ bookings, orders }: { bookings: any[]; orders: any[] }) {
                   ? router.push({ pathname: "/product/[id]", params: { id: o.product_id } })
                   : undefined
               }
-              className="mb-2 flex-row items-center rounded-2xl bg-white p-3"
+              className="flex-row items-center p-3 mb-2 border rounded-2xl border-[#efefef] bg-white"
             >
               <ExpoImage
                 source={{ uri: o.listing_image }}
                 style={{ width: 52, height: 52, borderRadius: 26 }}
                 contentFit="cover"
+                transition={200}
               />
-              <View className="ml-3 flex-1">
-                <Text className="text-sm font-bold text-[#171717]">{o.listing_name}</Text>
-                <Text className="text-xs text-[#71717a]">Phone: {o.phone}</Text>
-                <Text className="mt-0.5 text-xs font-semibold text-[#52525b]">
+              <View className="flex-1 ml-3">
+                <Text className="text-sm font-bold text-[#171717]" numberOfLines={1}>
+                  {o.listing_name}
+                </Text>
+                <Text className="text-xs text-[#8e8e93]">Phone: {o.phone}</Text>
+                <Text className="mt-0.5 text-xs font-bold text-[#171717]">
                   KES {o.amount.toLocaleString()}
                 </Text>
               </View>
-              <Text className={`text-xs font-semibold ${statusColor(o.status)}`}>{o.status}</Text>
+              <Text className={`text-xs font-bold ${statusColor(o.status)}`}>{o.status}</Text>
             </Pressable>
           ))}
         </>

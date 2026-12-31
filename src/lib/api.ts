@@ -21,24 +21,21 @@ async function request<T>(path: string, token: string | null, init?: RequestInit
     },
   });
 
-  // Read text first — some routes (204, empty, HTML error) don't return JSON.
   const text = await response.text();
 
   if (!response.ok) {
-    // Try to surface the server's error message if the body is JSON
     let errMsg = `API request failed: ${response.status}`;
     if (text) {
       try {
         const j = JSON.parse(text);
         if (j?.error) errMsg = `${errMsg} — ${j.error}`;
       } catch {
-        // body is not JSON — leave the status-only message
+        // body is not JSON
       }
     }
     throw new Error(errMsg);
   }
 
-  // 204 No Content / empty body → return null (typed as T)
   if (!text || text.trim() === "") {
     return null as T;
   }
@@ -198,7 +195,6 @@ export const marketplaceApi = {
   deleteNotification: async (getToken: TokenGetter, id: string) =>
     request<void>(`/api/notifications/${id}`, await getToken(), { method: "DELETE" }),
 
-  // ---- Cloudinary upload via expo-file-system/legacy (static import) ----
   // ---- Saved products ----
   savedProducts: async (getToken: TokenGetter) =>
     request<any[]>("/api/me/saved-products", await getToken()),
@@ -217,61 +213,26 @@ export const marketplaceApi = {
   isProductSaved: async (getToken: TokenGetter, productId: string) =>
     request<{ saved: boolean }>(`/api/me/saved-products/${productId}`, await getToken()),
 
+  // ---- Saved providers (services) ----
+  savedProviders: async (getToken: TokenGetter) =>
+    request<any[]>("/api/me/saved-providers", await getToken()),
 
-  // ---- Saved products ----
-  savedProducts: async (getToken: TokenGetter) =>
-    request<any[]>("/api/me/saved-products", await getToken()),
-
-  saveProduct: async (getToken: TokenGetter, productId: string) =>
-    request<{ ok: boolean }>("/api/me/saved-products", await getToken(), {
+  saveProvider: async (getToken: TokenGetter, providerId: string) =>
+    request<{ ok: boolean }>("/api/me/saved-providers", await getToken(), {
       method: "POST",
-      body: JSON.stringify({ productId }),
+      body: JSON.stringify({ providerId }),
     }),
 
-  unsaveProduct: async (getToken: TokenGetter, productId: string) =>
-    request<void>(`/api/me/saved-products/${productId}`, await getToken(), {
+  unsaveProvider: async (getToken: TokenGetter, providerId: string) =>
+    request<void>(`/api/me/saved-providers/${providerId}`, await getToken(), {
       method: "DELETE",
     }),
 
-  isProductSaved: async (getToken: TokenGetter, productId: string) =>
-    request<{ saved: boolean }>(`/api/me/saved-products/${productId}`, await getToken()),
- 
-  // ---- Saved products ----
-  savedProducts: async (getToken: TokenGetter) =>
-    request<any[]>("/api/me/saved-products", await getToken()),
+  isProviderSaved: async (getToken: TokenGetter, providerId: string) =>
+    request<{ saved: boolean }>(`/api/me/saved-providers/${providerId}`, await getToken()),
 
-  saveProduct: async (getToken: TokenGetter, productId: string) =>
-    request<{ ok: boolean }>("/api/me/saved-products", await getToken(), {
-      method: "POST",
-      body: JSON.stringify({ productId }),
-    }),
-
-  unsaveProduct: async (getToken: TokenGetter, productId: string) =>
-    request<void>(`/api/me/saved-products/${productId}`, await getToken(), {
-      method: "DELETE",
-    }),
-
-  isProductSaved: async (getToken: TokenGetter, productId: string) =>
-    request<{ saved: boolean }>(`/api/me/saved-products/${productId}`, await getToken()),
- 
-  // ---- Saved products ----
-  savedProducts: async (getToken: TokenGetter) =>
-    request<any[]>("/api/me/saved-products", await getToken()),
-
-  saveProduct: async (getToken: TokenGetter, productId: string) =>
-    request<{ ok: boolean }>("/api/me/saved-products", await getToken(), {
-      method: "POST",
-      body: JSON.stringify({ productId }),
-    }),
-
-  unsaveProduct: async (getToken: TokenGetter, productId: string) =>
-    request<void>(`/api/me/saved-products/${productId}`, await getToken(), {
-      method: "DELETE",
-    }),
-
-  isProductSaved: async (getToken: TokenGetter, productId: string) =>
-    request<{ saved: boolean }>(`/api/me/saved-products/${productId}`, await getToken()),
-uploadImage: async (
+  // ---- Cloudinary upload ----
+  uploadImage: async (
     getToken: TokenGetter,
     localUri: string,
     folder: "providers" | "products" | "avatars",
@@ -315,5 +276,3 @@ uploadImage: async (
     return { url: json.secure_url };
   },
 };
-
-

@@ -11,7 +11,7 @@ import {
   Text,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { marketplaceApi } from "../lib/api";
 
 type Notification = {
@@ -28,9 +28,6 @@ type Notification = {
 
 type Filter = "all" | "buying" | "selling" | "reminders" | "payments";
 
-// Determine whether a notification is aimed at the buyer, the seller, or both.
-// Seller-side types end in `_received`, `_sold`, or are explicit seller events.
-// Buyer-side types are the ones about "your booking", "your order", "payment".
 function detectRole(n: Notification): "buyer" | "seller" | "both" {
   const t = n.type;
   if (
@@ -48,12 +45,12 @@ function detectRole(n: Notification): "buyer" | "seller" | "both" {
   ) {
     return "buyer";
   }
-  // Default: buyer (a booking confirmation, order status, generic reminder)
   return "buyer";
 }
 
 export default function NotificationsScreen() {
   const { getToken } = useAuth();
+  const insets = useSafeAreaInsets();
   const [items, setItems] = useState<Notification[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -187,7 +184,6 @@ export default function NotificationsScreen() {
     });
   }, [items, filter, showUnreadOnly]);
 
-  // Group into Today / Yesterday / Earlier
   const grouped = useMemo(() => {
     const today: Notification[] = [];
     const yesterday: Notification[] = [];
@@ -210,124 +206,138 @@ export default function NotificationsScreen() {
     if (list.length === 0) return null;
     return (
       <>
-        <Text className="mb-2 mt-4 px-5 text-xs font-bold uppercase tracking-widest text-[#a1a1aa]">
+        <Text className="mb-2 mt-5 px-5 text-[11px] font-bold uppercase tracking-widest text-[#8e8e93]">
           {title}
         </Text>
-        {list.map((n) => (
-          <Pressable
-            key={n.id}
-            onPress={() => void markRead(n)}
-            onLongPress={() => deleteItem(n)}
-            className={`mx-5 mb-2 flex-row items-start rounded-2xl p-4 ${
-              n.read ? "bg-white" : "border border-[#171717]/15 bg-[#f6f6f6]"
-            }`}
-          >
-            {(() => {
-              const m = iconForType(n);
-              return (
-                <View className={`mr-3 h-10 w-10 items-center justify-center rounded-full ${m.bg}`}>
-                  <Ionicons name={m.icon as any} size={18} color={m.color} />
-                </View>
-              );
-            })()}
-            <View className="flex-1">
-              <View className="mb-1 flex-row items-center gap-2">
-                {n.role === "buyer" ? (
-                  <View className="rounded-full bg-[#e0e7ff] px-2 py-0.5">
-                    <Text className="text-[9px] font-bold text-[#3730a3]">BUYING</Text>
-                  </View>
-                ) : n.role === "seller" ? (
-                  <View className="rounded-full bg-[#fef3c7] px-2 py-0.5">
-                    <Text className="text-[9px] font-bold text-[#92400e]">SELLING</Text>
-                  </View>
-                ) : null}
-                {!n.read ? (
-                  <View className="h-2 w-2 rounded-full bg-[#b42318]" />
-                ) : null}
+        {list.map((n) => {
+          const m = iconForType(n);
+          return (
+            <Pressable
+              key={n.id}
+              onPress={() => void markRead(n)}
+              onLongPress={() => deleteItem(n)}
+              className="mx-4 mb-2 flex-row items-start rounded-2xl bg-white p-3.5"
+            >
+              {/* Avatar / icon circle */}
+              <View
+                className={`mr-3 h-11 w-11 items-center justify-center rounded-full ${m.bg}`}
+              >
+                <Ionicons name={m.icon as any} size={20} color={m.color} />
               </View>
-              <Text className="text-sm font-bold text-[#171717]">{n.title}</Text>
-              {n.body ? (
-                <Text className="mt-1 text-xs leading-5 text-[#52525b]" numberOfLines={3}>
-                  {n.body}
+
+              <View className="flex-1">
+                {/* Role + unread dot */}
+                <View className="flex-row items-center gap-2 mb-1">
+                  {n.role === "buyer" ? (
+                    <View className="rounded-full bg-[#e0e7ff] px-2 py-0.5">
+                      <Text className="text-[9px] font-bold text-[#3730a3]">BUYING</Text>
+                    </View>
+                  ) : n.role === "seller" ? (
+                    <View className="rounded-full bg-[#fef3c7] px-2 py-0.5">
+                      <Text className="text-[9px] font-bold text-[#92400e]">SELLING</Text>
+                    </View>
+                  ) : null}
+                  <Text className="text-[10px] font-semibold uppercase tracking-wide text-[#8e8e93]">
+                    {timeAgo(n.created_at)}
+                  </Text>
+                  {!n.read ? (
+                    <View className="h-2 w-2 rounded-full bg-[#0095f6]" />
+                  ) : null}
+                </View>
+
+                <Text
+                  className={`text-sm ${
+                    n.read ? "font-semibold text-[#171717]" : "font-bold text-[#171717]"
+                  }`}
+                >
+                  {n.title}
                 </Text>
-              ) : null}
-              <View className="mt-2 flex-row items-center justify-between">
-                <Text className="text-[10px] font-semibold uppercase tracking-wide text-[#a1a1aa]">
-                  {timeAgo(n.created_at)}
-                </Text>
+                {n.body ? (
+                  <Text className="mt-1 text-xs leading-5 text-[#52525b]" numberOfLines={3}>
+                    {n.body}
+                  </Text>
+                ) : null}
+
                 {n.link_type ? (
                   <Pressable
                     onPress={() => void markRead(n)}
-                    className="flex-row items-center gap-1 rounded-full bg-[#171717] px-3 py-1.5"
+                    className="mt-2.5 self-start flex-row items-center gap-1 rounded-full bg-[#f4f4f5] px-3 py-1.5"
                   >
-                    <Text className="text-[10px] font-bold text-white">
+                    <Text className="text-[11px] font-bold text-[#171717]">
                       {n.link_type === "checkout"
                         ? "Try again"
                         : n.role === "seller"
                           ? "Manage"
                           : "View"}
                     </Text>
-                    <Ionicons name="arrow-forward" size={10} color="#ffffff" />
+                    <Ionicons name="arrow-forward" size={11} color="#171717" />
                   </Pressable>
                 ) : null}
               </View>
-            </View>
-          </Pressable>
-        ))}
+            </Pressable>
+          );
+        })}
       </>
     );
   };
 
   return (
     <SafeAreaView className="flex-1 bg-[#fafafa]" edges={["top"]}>
-      <View className="flex-row items-center justify-between px-5 pt-3">
-        <View className="flex-row items-center gap-3">
+      {/* Instagram-style header */}
+      <View className="flex-row items-center justify-between border-b border-[#efefef] bg-white px-4 py-3">
+        <View className="flex-row items-center gap-2">
           <Pressable
             onPress={() => router.back()}
             accessibilityRole="button"
             accessibilityLabel="Go back"
-            className="h-10 w-10 items-center justify-center rounded-full border border-[#e5e5e5] bg-white"
+            className="items-center justify-center rounded-full h-9 w-9"
           >
-            <Ionicons name="arrow-back" size={20} color="#171717" />
+            <Ionicons name="arrow-back" size={22} color="#171717" />
           </Pressable>
-          <Text className="text-2xl font-bold text-[#171717]">Notifications</Text>
+          <Text className="text-base font-bold text-[#171717]">Notifications</Text>
           {unreadCount > 0 ? (
-            <View className="rounded-full bg-[#171717] px-2 py-0.5">
+            <View className="rounded-full bg-[#0095f6] px-2 py-0.5">
               <Text className="text-[10px] font-bold text-white">{unreadCount}</Text>
             </View>
           ) : null}
         </View>
         {unreadCount > 0 ? (
           <Pressable onPress={() => void markAllRead()}>
-            <Text className="text-xs font-semibold text-[#52525b]">Mark all read</Text>
+            <Text className="text-xs font-semibold text-[#0095f6]">Mark all read</Text>
           </Pressable>
         ) : null}
       </View>
 
-      {/* Filters */}
-      <View className="mt-3 flex-row flex-wrap gap-2 px-5">
-        {(["all", "buying", "selling", "reminders", "payments"] as const).map((f) => (
-          <Pressable
-            key={f}
-            onPress={() => setFilter(f)}
-            className={`rounded-full px-3 py-1.5 ${
-              filter === f ? "bg-[#171717]" : "border border-[#e5e5e5] bg-white"
-            }`}
-          >
-            <Text
-              className={`text-xs font-semibold ${
-                filter === f ? "text-white" : "text-[#303030]"
+      {/* Horizontal filter pills — Instagram story/segment feel */}
+      <View className="bg-white">
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{ paddingHorizontal: 16, paddingVertical: 10, gap: 8 }}
+        >
+          {(["all", "buying", "selling", "reminders", "payments"] as const).map((f) => (
+            <Pressable
+              key={f}
+              onPress={() => setFilter(f)}
+              className={`rounded-full px-3.5 py-1.5 ${
+                filter === f ? "bg-[#171717]" : "border border-[#efefef] bg-[#fafafa]"
               }`}
             >
-              {f.charAt(0).toUpperCase() + f.slice(1)}
-            </Text>
-          </Pressable>
-        ))}
+              <Text
+                className={`text-xs font-semibold ${
+                  filter === f ? "text-white" : "text-[#52525b]"
+                }`}
+              >
+                {f.charAt(0).toUpperCase() + f.slice(1)}
+              </Text>
+            </Pressable>
+          ))}
+        </ScrollView>
       </View>
 
-      {/* Unread toggle */}
-      <View className="mt-3 flex-row items-center justify-between px-5">
-        <Text className="text-xs text-[#71717a]">
+      {/* Count + unread toggle */}
+      <View className="flex-row items-center justify-between px-5 pt-3">
+        <Text className="text-xs text-[#8e8e93]">
           {filtered.length} {filtered.length === 1 ? "notification" : "notifications"}
         </Text>
         <Pressable
@@ -335,7 +345,7 @@ export default function NotificationsScreen() {
           className={`flex-row items-center gap-1.5 rounded-full border px-3 py-1 ${
             showUnreadOnly
               ? "border-[#171717] bg-[#171717]"
-              : "border-[#e5e5e5] bg-white"
+              : "border-[#efefef] bg-white"
           }`}
         >
           <Ionicons
@@ -354,13 +364,17 @@ export default function NotificationsScreen() {
       </View>
 
       <ScrollView
-        contentContainerClassName="pb-8 pt-2"
+        contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 16) + 24 }}
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={() => void handleRefresh()} />
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => void handleRefresh()}
+            tintColor="#171717"
+          />
         }
       >
         {loading ? (
-          <View className="mt-10 items-center">
+          <View className="items-center mt-10">
             <ActivityIndicator color="#171717" />
           </View>
         ) : error ? (
@@ -374,14 +388,12 @@ export default function NotificationsScreen() {
             </Pressable>
           </View>
         ) : filtered.length === 0 ? (
-          <View className="mt-16 items-center px-5">
-            <View className="h-16 w-16 items-center justify-center rounded-full bg-white">
+          <View className="items-center px-5 mt-16">
+            <View className="items-center justify-center w-16 h-16 bg-white rounded-full">
               <Ionicons name="notifications-outline" size={28} color="#71717a" />
             </View>
             <Text className="mt-4 text-lg font-bold text-[#171717]">
-              {filter === "all"
-                ? "No notifications yet"
-                : `No ${filter} notifications`}
+              {filter === "all" ? "No notifications yet" : `No ${filter} notifications`}
             </Text>
             <Text className="mt-2 text-center text-sm text-[#71717a]">
               {filter === "buying"

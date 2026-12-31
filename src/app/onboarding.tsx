@@ -1,5 +1,4 @@
 ﻿import { router } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
 import { Image as ExpoImage } from "expo-image";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useRef, useState } from "react";
@@ -13,10 +12,9 @@ import {
   Text,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 
 const { width: winW } = Dimensions.get("window");
-
 const APP_ICON = require("../assets/images/splash-icon.png");
 
 type Slide = {
@@ -29,7 +27,7 @@ type Slide = {
 const slides: Slide[] = [
   {
     id: "welcome",
-    title: "Welcome to Victor",
+    title: "Welcome to Victor-Mart",
     subtitle: "The local marketplace for services and products — made for Kenya.",
     image: require("../assets/images/onboarding0.jpeg"),
   },
@@ -64,7 +62,7 @@ const slides: Slide[] = [
   {
     id: "start",
     title: "Ready when you are",
-    subtitle: "Sign in to start exploring, booking, or selling on Victor.",
+    subtitle: "Sign in to start exploring, booking, or selling on Victor-Mart.",
     image: require("../assets/images/onboarding5.jpeg"),
   },
 ];
@@ -72,6 +70,7 @@ const slides: Slide[] = [
 export default function OnboardingScreen() {
   const [page, setPage] = useState(0);
   const scrollRef = useRef<ScrollView>(null);
+  const insets = useSafeAreaInsets();
 
   const finish = async () => {
     try {
@@ -99,7 +98,7 @@ export default function OnboardingScreen() {
   const isLast = page === slides.length - 1;
 
   return (
-    <View className="flex-1 bg-black">
+    <View style={{ flex: 1, backgroundColor: "#000" }}>
       {/* Full-screen swipeable slides */}
       <ScrollView
         ref={scrollRef}
@@ -107,7 +106,7 @@ export default function OnboardingScreen() {
         pagingEnabled
         showsHorizontalScrollIndicator={false}
         onMomentumScrollEnd={onScroll}
-        className="flex-1"
+        style={{ flex: 1 }}
       >
         {slides.map((slide) => (
           <View key={slide.id} style={{ width: winW, height: "100%" }}>
@@ -116,7 +115,16 @@ export default function OnboardingScreen() {
               style={{ width: winW, height: "100%" }}
               contentFit="cover"
             />
-            <View className="absolute inset-0 bg-black/45" />
+            <View
+              style={{
+                position: "absolute",
+                top: 0,
+                left: 0,
+                right: 0,
+                bottom: 0,
+                backgroundColor: "rgba(0,0,0,0.45)",
+              }}
+            />
           </View>
         ))}
       </ScrollView>
@@ -124,11 +132,29 @@ export default function OnboardingScreen() {
       {/* Top bar — app icon + Skip */}
       <SafeAreaView
         edges={["top"]}
-        className="absolute inset-x-0 top-0 flex-row items-center justify-between px-6 pt-2"
+        style={{
+          position: "absolute",
+          left: 0,
+          right: 0,
+          top: 0,
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "space-between",
+          paddingHorizontal: 24,
+          paddingTop: 8,
+        }}
         pointerEvents="box-none"
       >
         <View
-          className="h-10 w-10 items-center justify-center overflow-hidden rounded-xl bg-[#171717]"
+          style={{
+            height: 40,
+            width: 40,
+            alignItems: "center",
+            justifyContent: "center",
+            overflow: "hidden",
+            borderRadius: 12,
+            backgroundColor: "#ffffff",
+          }}
         >
           <RNImage
             source={APP_ICON}
@@ -140,9 +166,14 @@ export default function OnboardingScreen() {
           <Pressable
             onPress={() => void finish()}
             hitSlop={10}
-            className="rounded-full bg-black/40 px-3 py-1.5"
+            style={{
+              borderRadius: 999,
+              backgroundColor: "rgba(0,0,0,0.4)",
+              paddingHorizontal: 12,
+              paddingVertical: 6,
+            }}
           >
-            <Text className="text-[15px] font-bold text-white">Skip</Text>
+            <Text style={{ fontSize: 15, fontWeight: "700", color: "#ffffff" }}>Skip</Text>
           </Pressable>
         ) : (
           <View style={{ width: 40 }} />
@@ -150,46 +181,94 @@ export default function OnboardingScreen() {
       </SafeAreaView>
 
       {/* Bottom overlay: dots + copy + CTA */}
-      <SafeAreaView
-        edges={["bottom"]}
-        className="absolute inset-x-0 bottom-0"
+      <View
         pointerEvents="box-none"
+        style={{
+          position: "absolute",
+          left: 0,
+          right: 0,
+          bottom: 0,
+          paddingBottom: Math.max(insets.bottom, 16),
+        }}
       >
-        <View className="px-6 pb-4">
+        <View style={{ paddingHorizontal: 24, paddingBottom: 16 }}>
           {/* Dots */}
-          <View className="mb-6 flex-row justify-center gap-1.5">
+          <View
+            style={{
+              marginBottom: 24,
+              flexDirection: "row",
+              justifyContent: "center",
+              alignItems: "center",
+            }}
+          >
             {slides.map((_, idx) => (
               <View
                 key={idx}
-                className={`h-1.5 rounded-full ${
-                  idx === page ? "w-6 bg-white" : "w-1.5 bg-white/40"
-                }`}
+                style={{
+                  height: 6,
+                  borderRadius: 999,
+                  marginHorizontal: 3,
+                  width: idx === page ? 24 : 6,
+                  backgroundColor: idx === page ? "#ffffff" : "rgba(255,255,255,0.4)",
+                }}
               />
             ))}
           </View>
 
           {/* Title + subtitle */}
-          <View className="mb-6">
-            <Text className="text-[34px] font-bold leading-[40px] tracking-tight text-white">
+          <View style={{ marginBottom: 24 }}>
+            <Text
+              style={{
+                fontSize: 34,
+                lineHeight: 40,
+                fontWeight: "700",
+                letterSpacing: -0.5,
+                color: "#ffffff",
+              }}
+            >
               {slides[page].title}
             </Text>
-            <Text className="mt-3 text-[16px] leading-6 text-white/85">
+            <Text
+              style={{
+                marginTop: 12,
+                fontSize: 16,
+                lineHeight: 24,
+                color: "rgba(255,255,255,0.85)",
+              }}
+            >
               {slides[page].subtitle}
             </Text>
           </View>
 
-          {/* White CTA pill */}
+          {/* White CTA pill — pure View chevron, no font icon */}
           <Pressable
             onPress={next}
-            className="h-14 flex-row items-center justify-center gap-2 rounded-full bg-white active:bg-white/90"
+            style={{
+              height: 56,
+              borderRadius: 999,
+              backgroundColor: "#ffffff",
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "center",
+            }}
           >
-            <Text className="text-base font-bold text-[#171717]">
+            <Text style={{ fontSize: 16, fontWeight: "700", color: "#171717" }}>
               {isLast ? "Get started" : "Next"}
             </Text>
-            <Ionicons name="arrow-forward" size={18} color="#171717" />
+            <View
+              style={{
+                marginLeft: 8,
+                width: 10,
+                height: 10,
+                borderTopWidth: 2,
+                borderRightWidth: 2,
+                borderColor: "#171717",
+                transform: [{ rotate: "45deg" }],
+              }}
+            />
           </Pressable>
         </View>
-      </SafeAreaView>
+      </View>
     </View>
   );
 }

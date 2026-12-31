@@ -64,7 +64,7 @@ export default function Entry() {
   }, [ready, seenOnboarding, isLoaded, isSignedIn]);
 
   return (
-    <View className="flex-1 items-center justify-center bg-white">
+    <View className="items-center justify-center flex-1 bg-white">
       <View
         style={{
           width: 110,
@@ -82,9 +82,9 @@ export default function Entry() {
           resizeMode="cover"
         />
       </View>
-      <Text className="mt-5 text-2xl font-black tracking-tight text-[#171717]">victor</Text>
+      <Text className="mt-5 text-2xl font-black tracking-tight text-[#171717]">Victor-Mart</Text>
       <Text className="mt-1 text-[10px] font-semibold uppercase tracking-[3px] text-[#a1a1aa]">
-        Marketplace
+    
       </Text>
     </View>
   );

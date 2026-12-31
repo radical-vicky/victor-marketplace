@@ -13,7 +13,7 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { marketplaceApi } from "../../lib/api";
 import {
   categories,
@@ -33,6 +33,7 @@ const GRID_TILE = (COL_W - 40 - GRID_GAP * (GRID_COLS - 1)) / GRID_COLS;
 
 export default function ExploreScreen() {
   const { getToken } = useAuth();
+  const insets = useSafeAreaInsets();
   const { category: initialCategory } = useLocalSearchParams<{ category?: string }>();
   const [category, setCategory] = useState(initialCategory || "All");
   const [query, setQuery] = useState("");
@@ -102,27 +103,27 @@ export default function ExploreScreen() {
   const hasActiveFilter = category !== "All" || q.length > 0;
 
   return (
-    <SafeAreaView className="flex-1 bg-[#fafafa]" edges={["top"]}>
+    <SafeAreaView className="flex-1 bg-white" edges={["top"]}>
       <View className="flex-1" style={isWebDesktop ? { alignItems: "center" } : undefined}>
         <ScrollView
           showsVerticalScrollIndicator={false}
-          contentContainerClassName="pb-24"
+          contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 16) + 24 }}
           style={isWebDesktop ? { width: COL_W, maxWidth: COL_W } : { flex: 1 }}
           refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={() => void handleRefresh()} />
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => void handleRefresh()}
+              tintColor="#171717"
+            />
           }
         >
           <View style={{ width: COL_W }}>
-            <View className="flex-row items-center justify-between px-5 pt-3">
-              <View>
-                <Text className="text-3xl font-bold text-[#171717]">Explore</Text>
-                <Text className="mt-0.5 text-xs font-semibold uppercase tracking-widest text-[#a1a1aa]">
-                  Discover services & products
-                </Text>
-              </View>
+            {/* Instagram-style header */}
+            <View className="flex-row items-center justify-between px-4 pt-3 pb-2">
+              <Text className="text-2xl font-bold text-[#171717]">Explore</Text>
               <Pressable
                 onPress={() => setSearchOpen((v) => !v)}
-                className="h-10 w-10 items-center justify-center rounded-full border border-[#e5e5e5] bg-white"
+                className="items-center justify-center rounded-full w-9 h-9 bg-[#f4f4f5]"
               >
                 <Ionicons
                   name={searchOpen ? "close-outline" : "search-outline"}
@@ -132,18 +133,19 @@ export default function ExploreScreen() {
               </Pressable>
             </View>
 
+            {/* Search bar */}
             {searchOpen && (
-              <View className="mt-3 px-5">
-                <View className="flex-row items-center rounded-xl border border-[#e5e5e5] bg-white px-3">
-                  <Ionicons name="search-outline" size={18} color="#71717a" />
+              <View className="px-4 mt-1">
+                <View className="flex-row items-center px-3 rounded-xl bg-[#f4f4f5]">
+                  <Ionicons name="search-outline" size={18} color="#8e8e93" />
                   <TextInput
                     autoFocus
                     value={query}
                     onChangeText={setQuery}
                     placeholder="Search services, products, sellers…"
-                    placeholderTextColor="#a1a1aa"
+                    placeholderTextColor="#8e8e93"
                     returnKeyType="search"
-                    className="ml-2 h-11 flex-1 text-sm text-[#171717]"
+                    className="flex-1 ml-2 text-sm h-11 text-[#171717]"
                   />
                   {query.length > 0 ? (
                     <Pressable onPress={() => setQuery("")} hitSlop={8}>
@@ -154,28 +156,33 @@ export default function ExploreScreen() {
               </View>
             )}
 
-            {/* Category rail */}
+            {/* Category rail — Instagram stories style */}
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
-              contentContainerClassName="px-5 pt-5 pb-2 gap-4"
+              contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 14, paddingBottom: 8, gap: 14 }}
             >
               <Pressable onPress={() => setCategory("All")} className="items-center">
                 <View
-                  style={{ width: 66, height: 66, borderRadius: 33 }}
+                  style={{ width: 68, height: 68, borderRadius: 34, padding: 2 }}
                   className={`items-center justify-center ${
-                    category === "All" ? "bg-[#171717]" : "border border-[#e5e5e5] bg-white"
+                    category === "All" ? "bg-[#171717]" : "bg-[#efefef]"
                   }`}
                 >
-                  <Ionicons
-                    name="apps-outline"
-                    size={26}
-                    color={category === "All" ? "#ffffff" : "#171717"}
-                  />
+                  <View
+                    style={{ width: 60, height: 60, borderRadius: 30 }}
+                    className="items-center justify-center bg-white"
+                  >
+                    <Ionicons
+                      name="apps-outline"
+                      size={24}
+                      color={category === "All" ? "#171717" : "#52525b"}
+                    />
+                  </View>
                 </View>
                 <Text
-                  className={`mt-1.5 w-16 text-center text-[11px] font-semibold ${
-                    category === "All" ? "text-[#171717]" : "text-[#52525b]"
+                  className={`mt-1.5 w-16 text-center text-[11px] ${
+                    category === "All" ? "font-bold text-[#171717]" : "font-medium text-[#52525b]"
                   }`}
                 >
                   All
@@ -186,25 +193,21 @@ export default function ExploreScreen() {
                 const img = categoryImages[cat];
                 const active = category === cat;
                 return (
-                  <Pressable
-                    key={cat}
-                    onPress={() => setCategory(cat)}
-                    className="items-center"
-                  >
+                  <Pressable key={cat} onPress={() => setCategory(cat)} className="items-center">
                     <View
-                      style={{ width: 66, height: 66, borderRadius: 33, padding: 2 }}
+                      style={{ width: 68, height: 68, borderRadius: 34, padding: 2 }}
                       className={`items-center justify-center ${
-                        active ? "bg-[#171717]" : "border border-[#e5e5e5] bg-white"
+                        active ? "bg-[#171717]" : "bg-[#efefef]"
                       }`}
                     >
                       <View
-                        style={{ width: 58, height: 58, borderRadius: 29, overflow: "hidden" }}
+                        style={{ width: 60, height: 60, borderRadius: 30, overflow: "hidden" }}
                         className="items-center justify-center bg-[#e5e5e5]"
                       >
                         {img ? (
                           <ExpoImage
                             source={{ uri: img }}
-                            style={{ width: 58, height: 58 }}
+                            style={{ width: 60, height: 60 }}
                             contentFit="cover"
                           />
                         ) : (
@@ -215,8 +218,8 @@ export default function ExploreScreen() {
                       </View>
                     </View>
                     <Text
-                      className={`mt-1.5 w-16 text-center text-[11px] font-semibold ${
-                        active ? "text-[#171717]" : "text-[#52525b]"
+                      className={`mt-1.5 w-16 text-center text-[11px] ${
+                        active ? "font-bold text-[#171717]" : "font-medium text-[#52525b]"
                       }`}
                       numberOfLines={1}
                     >
@@ -227,8 +230,9 @@ export default function ExploreScreen() {
               })}
             </ScrollView>
 
+            {/* Active filter chip */}
             {hasActiveFilter && (
-              <View className="mt-1 flex-row items-center justify-between px-5">
+              <View className="flex-row items-center justify-between px-4 pt-2">
                 <View className="flex-row items-center gap-1.5 rounded-full bg-[#171717] px-3 py-1">
                   <Ionicons name="funnel" size={11} color="#ffffff" />
                   <Text className="text-[10px] font-bold text-white">
@@ -244,20 +248,19 @@ export default function ExploreScreen() {
                   }}
                   hitSlop={6}
                 >
-                  <Text className="text-[11px] font-semibold text-[#52525b]">Clear</Text>
+                  <Text className="text-[11px] font-semibold text-[#0095f6]">Clear</Text>
                 </Pressable>
               </View>
             )}
 
+            {/* Providers — horizontal cards */}
             {visibleProviders.length > 0 && (
               <>
-                <View className="mb-2 mt-4 flex-row items-center justify-between px-5">
+                <View className="flex-row items-center justify-between px-4 mt-4 mb-2">
                   <View className="flex-row items-center gap-2">
-                    <Text className="text-base font-bold text-[#171717]">
-                      Service providers
-                    </Text>
-                    <View className="rounded-full bg-[#171717] px-2 py-0.5">
-                      <Text className="text-[10px] font-bold text-white">
+                    <Text className="text-base font-bold text-[#171717]">Service providers</Text>
+                    <View className="rounded-full bg-[#f4f4f5] px-2 py-0.5">
+                      <Text className="text-[10px] font-bold text-[#52525b]">
                         {visibleProviders.length}
                       </Text>
                     </View>
@@ -267,7 +270,7 @@ export default function ExploreScreen() {
                 <ScrollView
                   horizontal
                   showsHorizontalScrollIndicator={false}
-                  contentContainerClassName="px-5 pb-2 gap-3"
+                  contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 8, gap: 12 }}
                 >
                   {visibleProviders.map((p) => (
                     <Pressable
@@ -276,18 +279,15 @@ export default function ExploreScreen() {
                         router.push({ pathname: "/provider/[id]", params: { id: p.id } })
                       }
                       style={{ width: 220 }}
-                      className="overflow-hidden rounded-2xl bg-white"
+                      className="overflow-hidden border bg-white rounded-2xl border-[#efefef]"
                     >
-                      <View
-                        className="relative w-full bg-[#e5e5e5]"
-                        style={{ height: 140, width: 220 }}
-                      >
+                      <View className="relative w-full bg-[#e5e5e5]" style={{ height: 140, width: 220 }}>
                         <ExpoImage
                           source={{ uri: p.image }}
                           style={{ width: 220, height: 140 }}
                           contentFit="cover"
                         />
-                        <View className="absolute right-2 top-2 rounded-full bg-black/60 px-2 py-0.5">
+                        <View className="absolute px-2 py-0.5 rounded-full right-2 top-2 bg-black/60">
                           <Text className="text-[10px] font-bold text-white">
                             ★ {p.rating ?? "New"}
                           </Text>
@@ -305,7 +305,7 @@ export default function ExploreScreen() {
                           onPress={() =>
                             router.push({ pathname: "/provider/[id]", params: { id: p.id } })
                           }
-                          className="mt-2 flex-row items-center gap-1 self-start rounded-full bg-[#171717] px-3 py-1.5"
+                          className="flex-row items-center self-start px-3 py-1.5 mt-2 rounded-full bg-[#171717] gap-1"
                         >
                           <Text className="text-[10px] font-bold text-white">Book</Text>
                           <Ionicons name="arrow-forward" size={10} color="#ffffff" />
@@ -317,26 +317,27 @@ export default function ExploreScreen() {
               </>
             )}
 
+            {/* Products — Instagram 3-col grid */}
             {loading ? (
-              <View className="flex-row flex-wrap px-5 pt-4" style={{ gap: GRID_GAP }}>
+              <View className="flex-row flex-wrap px-4 pt-4" style={{ gap: GRID_GAP }}>
                 {[0, 1, 2, 3, 4, 5].map((i) => (
                   <TileSkeleton key={i} size={GRID_TILE} />
                 ))}
               </View>
             ) : visibleProducts.length > 0 ? (
               <>
-                <View className="mb-2 mt-5 flex-row items-center justify-between px-5">
+                <View className="flex-row items-center justify-between px-4 mt-5 mb-2">
                   <View className="flex-row items-center gap-2">
                     <Text className="text-base font-bold text-[#171717]">Shop products</Text>
-                    <View className="rounded-full bg-[#171717] px-2 py-0.5">
-                      <Text className="text-[10px] font-bold text-white">
+                    <View className="rounded-full bg-[#f4f4f5] px-2 py-0.5">
+                      <Text className="text-[10px] font-bold text-[#52525b]">
                         {visibleProducts.length}
                       </Text>
                     </View>
                   </View>
                 </View>
 
-                <View className="flex-row flex-wrap px-5" style={{ gap: GRID_GAP }}>
+                <View className="flex-row flex-wrap px-4" style={{ gap: GRID_GAP }}>
                   {visibleProducts.map((prod) => (
                     <Pressable
                       key={prod.id}
@@ -350,6 +351,7 @@ export default function ExploreScreen() {
                         source={{ uri: prod.image }}
                         style={{ width: GRID_TILE, height: GRID_TILE }}
                         contentFit="cover"
+                        transition={200}
                       />
                       {prod.in_stock === false ? (
                         <View className="absolute left-1 top-1 rounded-full bg-[#b42318] px-1.5 py-0.5">
@@ -362,9 +364,10 @@ export default function ExploreScreen() {
               </>
             ) : null}
 
+            {/* Empty state */}
             {!loading && visibleProviders.length === 0 && visibleProducts.length === 0 && (
-              <View className="mt-16 items-center px-5">
-                <View className="h-16 w-16 items-center justify-center rounded-full bg-white">
+              <View className="items-center px-5 mt-16">
+                <View className="items-center justify-center bg-[#f4f4f5] rounded-full h-16 w-16">
                   <Ionicons name="search-outline" size={28} color="#71717a" />
                 </View>
                 <Text className="mt-4 text-lg font-bold text-[#171717]">No results</Text>
@@ -381,7 +384,7 @@ export default function ExploreScreen() {
                       setCategory("All");
                       setQuery("");
                     }}
-                    className="mt-4 rounded-full bg-[#171717] px-5 py-2.5"
+                    className="px-5 py-2.5 mt-4 rounded-full bg-[#171717]"
                   >
                     <Text className="text-xs font-bold text-white">Clear filters</Text>
                   </Pressable>

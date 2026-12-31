@@ -54,9 +54,9 @@ function BrandMark() {
           resizeMode="cover"
         />
       </View>
-      <Text className="mt-3 text-2xl font-black tracking-tight text-[#171717]">victor</Text>
+      <Text className="mt-3 text-2xl font-black tracking-tight text-[#171717]">Victor-Mart</Text>
       <Text className="mt-0.5 text-[10px] font-semibold uppercase tracking-[3px] text-[#a1a1aa]">
-        Marketplace
+       
       </Text>
     </View>
   );
@@ -360,7 +360,7 @@ export default function AuthScreen({ mode }: { mode: AuthMode }) {
       : screen === "reset"
         ? "Enter reset code"
         : mode === "sign-in"
-          ? "Sign in to Victor"
+          ? "Sign in to Victor-Mart"
           : "Create your account";
 
   const subtitle =
@@ -382,7 +382,7 @@ export default function AuthScreen({ mode }: { mode: AuthMode }) {
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        <View className="w-full self-center" style={{ maxWidth: 440 }}>
+        <View className="self-center w-full" style={{ maxWidth: 440 }}>
           <View className="items-center">
             <BrandMark />
           </View>
@@ -398,7 +398,7 @@ export default function AuthScreen({ mode }: { mode: AuthMode }) {
 
           {screen === "auth" && (
             <>
-              <View className="mt-8 gap-3">
+              <View className="gap-3 mt-8">
                 <SocialButton
                   disabled={isLoading || !isReady}
                   icon={<GoogleIcon />}
@@ -413,7 +413,7 @@ export default function AuthScreen({ mode }: { mode: AuthMode }) {
                 />
               </View>
 
-              <View className="my-6 flex-row items-center gap-3">
+              <View className="flex-row items-center gap-3 my-6">
                 <View className="h-px flex-1 bg-[#e5e5e5]" />
                 <Text className="text-[11px] font-bold uppercase tracking-widest text-[#a1a1aa]">
                   or
@@ -523,7 +523,7 @@ export default function AuthScreen({ mode }: { mode: AuthMode }) {
                 resetMessages();
                 setScreen("forgot");
               }}
-              className="mt-4 self-center"
+              className="self-center mt-4"
             >
               <Text className="text-sm font-bold text-[#171717]">Forgot password?</Text>
             </Pressable>
@@ -562,7 +562,7 @@ export default function AuthScreen({ mode }: { mode: AuthMode }) {
 
           {screen === "auth" && mode === "sign-up" && (
             <Text className="mt-6 text-center text-[11px] leading-4 text-[#a1a1aa]">
-              By signing up, you agree to Victor's{" "}
+              By signing up, you agree to Victor-Mart's{" "}
               <Text className="font-semibold text-[#71717a]">Terms of Service</Text> and{" "}
               <Text className="font-semibold text-[#71717a]">Privacy Policy</Text>.
             </Text>
@@ -572,6 +572,4 @@ export default function AuthScreen({ mode }: { mode: AuthMode }) {
     </KeyboardAvoidingView>
   );
 }
-
-
 
