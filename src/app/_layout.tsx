@@ -1,4 +1,4 @@
-﻿import { useEffect } from "react";
+﻿import { useEffect, useRef } from "react";
 import * as Linking from "expo-linking";
 import { ClerkProvider, useAuth } from "@clerk/expo";
 import { tokenCache } from "@clerk/expo/token-cache";
@@ -12,14 +12,10 @@ if (!publishableKey) {
   throw new Error("Add your Clerk Publishable Key to the .env file");
 }
 
-/**
- * Watches Clerk auth state and keeps the user on the right side:
- * - signed in  → cannot stay on (auth); redirect to (home)
- * - signed out → cannot stay on (home); redirect to (auth)/sign-in
- */
 function AuthGate() {
   const { isLoaded, isSignedIn } = useAuth();
   const segments = useSegments();
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     if (!isLoaded) return;
@@ -28,11 +24,19 @@ function AuthGate() {
     const inAuthGroup = root === "(auth)";
     const inHomeGroup = root === "(home)";
 
-    if (isSignedIn && inAuthGroup) {
-      router.replace("/(home)");
-    } else if (!isSignedIn && inHomeGroup) {
-      router.replace("/(auth)/sign-in");
-    }
+    // Small delay lets the native and JS Clerk clients sync on cold start
+    if (timerRef.current) clearTimeout(timerRef.current);
+    timerRef.current = setTimeout(() => {
+      if (isSignedIn && inAuthGroup) {
+        router.replace("/(home)");
+      } else if (!isSignedIn && inHomeGroup) {
+        router.replace("/(auth)/sign-in");
+      }
+    }, 400);
+
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    };
   }, [isLoaded, isSignedIn, segments]);
 
   return null;
@@ -74,6 +78,7 @@ export default function RootLayout() {
         <Stack.Screen name="saved" />
         <Stack.Screen name="notifications" />
         <Stack.Screen name="admin-payouts" />
+        <Stack.Screen name="sso-callback" />
       </Stack>
     </ClerkProvider>
   );
