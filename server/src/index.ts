@@ -48,6 +48,65 @@ async function notify(
   }
 }
 
+function formatMpesaPhone(raw: string): string {
+  const digits = raw.replace(/\D/g, "");
+  if (digits.startsWith("254") && digits.length === 12) return digits;
+  if (digits.startsWith("0") && digits.length === 10) return "254" + digits.slice(1);
+  if ((digits.startsWith("7") || digits.startsWith("1")) && digits.length === 9)
+    return "254" + digits;
+  return digits;
+}
+
+function darajaTimestamp(): string {
+  const now = new Date();
+  const nairobi = new Date(now.getTime() + 3 * 60 * 60 * 1000);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return (
+    nairobi.getUTCFullYear().toString() +
+    pad(nairobi.getUTCMonth() + 1) +
+    pad(nairobi.getUTCDate()) +
+    pad(nairobi.getUTCHours()) +
+    pad(nairobi.getUTCMinutes()) +
+    pad(nairobi.getUTCSeconds())
+  );
+}
+
+const ADMIN_IDS = (process.env.ADMIN_CLERK_IDS || "")
+  .split(",")
+  .map((s) => s.trim())
+  .filter(Boolean);
+
+function requireAdmin(_req: any, res: any, next: any) {
+  const userId = res.locals.userId as string;
+  if (!userId || !ADMIN_IDS.includes(userId)) {
+    return res.status(403).json({ error: "Admin only" });
+  }
+  next();
+}
+
+async function getDarajaToken(): Promise<string> {
+  const base =
+    process.env.MPESA_ENVIRONMENT === "production"
+      ? "https://api.safaricom.co.ke"
+      : "https://sandbox.safaricom.co.ke";
+  const auth = Buffer.from(
+    `${process.env.MPESA_CONSUMER_KEY}:${process.env.MPESA_CONSUMER_SECRET}`,
+  ).toString("base64");
+  const r = await fetch(`${base}/oauth/v1/generate?grant_type=client_credentials`, {
+    headers: { Authorization: `Basic ${auth}` },
+  });
+  if (!r.ok) throw new Error(`Daraja auth failed: ${r.status}`);
+  const j = (await r.json()) as { access_token?: string };
+  if (!j.access_token) throw new Error("Daraja access token missing");
+  return j.access_token;
+}
+
+function darajaBase() {
+  return process.env.MPESA_ENVIRONMENT === "production"
+    ? "https://api.safaricom.co.ke"
+    : "https://sandbox.safaricom.co.ke";
+}
+
 // =====================================================
 // HEALTH
 // =====================================================
@@ -78,7 +137,6 @@ app.get("/api/products", async (_req, res) => {
   );
 });
 
-// Single-item reads (detail screens)
 app.get("/api/providers/:id", async (req, res) => {
   const rows = await sql`
     select id, name, category, location, rating::float, image, images, description,
@@ -505,158 +563,424 @@ app.get("/api/me/sales", requireUser, async (_req, res) => {
 });
 
 // =====================================================
-// MPESA PAYMENTS
+// ADMIN: OWED BALANCES
+// =====================================================
+
+app.get("/api/admin/owed", requireUser, requireAdmin, async (_req, res) => {
+  const rows = await sql`
+    with paid_orders as (
+      select pr.owner_id, sum(o.amount) as amt
+      from orders o join products pr on pr.id = o.product_id
+      where o.status in ('paid','delivered') and pr.owner_id is not null
+      group by pr.owner_id
+    ),
+    paid_bookings as (
+      select p.owner_id, sum(coalesce(b.amount,1500)) as amt
+      from bookings b join providers p on p.id = b.provider_id
+      where b.status in ('confirmed','completed') and p.owner_id is not null
+      group by p.owner_id
+    ),
+    paid_out as (
+      select owner_id, sum(amount) as amt
+      from payouts where status in ('success','pending')
+      group by owner_id
+    )
+    select
+      coalesce(po.owner_id, pb.owner_id) as owner_id,
+      coalesce(po.amt,0) + coalesce(pb.amt,0) as earned,
+      coalesce(paid_out.amt,0) as paid_out,
+      coalesce(po.amt,0) + coalesce(pb.amt,0) - coalesce(paid_out.amt,0) as owed
+    from paid_orders po
+    full outer join paid_bookings pb on pb.owner_id = po.owner_id
+    left join paid_out on paid_out.owner_id = coalesce(po.owner_id, pb.owner_id)
+    order by owed desc
+  `;
+  res.json(rows);
+});
+
+// =====================================================
+// ADMIN: B2C PAYOUT (Daraja B2C v3)
+// =====================================================
+
+app.post("/api/admin/payouts", requireUser, requireAdmin, async (req, res) => {
+  try {
+    const data = z
+      .object({
+        ownerId: z.string().min(1),
+        amount: z.number().positive(),
+        phone: z.string().min(8),
+      })
+      .parse(req.body);
+
+    const phone = formatMpesaPhone(data.phone);
+    if (!/^254(7|1)\d{8}$/.test(phone)) {
+      return res.status(400).json({ error: "Invalid phone number" });
+    }
+
+    const token = await getDarajaToken();
+    const base = darajaBase();
+
+    const initiatorName = process.env.MPESA_INITIATOR_NAME || "";
+    const initiatorPassword = process.env.MPESA_INITIATOR_PASSWORD || "";
+    const securityCredential = Buffer.from(initiatorPassword).toString("base64");
+
+    const b2cResp = await fetch(`${base}/mpesa/b2c/v3/paymentrequest`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        OriginatorConversationID: `victor-${Date.now()}`,
+        InitiatorName: initiatorName,
+        SecurityCredential: securityCredential,
+        CommandID: "BusinessPayment",
+        Amount: Math.round(data.amount),
+        PartyA: process.env.MPESA_SHORTCODE,
+        PartyB: phone,
+        Remarks: "Victor-Mart payout",
+        QueueTimeOutURL: process.env.MPESA_B2C_TIMEOUT_URL,
+        ResultURL: process.env.MPESA_B2C_RESULT_URL,
+        Occasion: "Victor-Mart",
+      }),
+    });
+
+    const response = (await b2cResp.json()) as any;
+    if (!b2cResp.ok || response.ResponseCode !== "0") {
+      console.error("[b2c] rejected", b2cResp.status, response);
+      return res.status(400).json({
+        error:
+          response.errorMessage ||
+          response.ResponseDescription ||
+          "B2C request rejected",
+        detail: response,
+      });
+    }
+
+    await sql`
+      insert into payouts (owner_id, amount, phone, status, conversation_id, originator_conversation_id)
+      values (${data.ownerId}, ${data.amount}, ${phone}, 'pending',
+              ${response.ConversationID ?? null},
+              ${response.OriginatorConversationID ?? null})
+    `;
+
+    res.status(201).json(response);
+  } catch (e) {
+    console.error("[b2c] error", e);
+    res.status(500).json({ error: e instanceof Error ? e.message : "Payout failed" });
+  }
+});
+
+app.post("/api/payments/mpesa/b2c/result", async (req, res) => {
+  try {
+    const result = req.body?.Result;
+    if (result) {
+      const convId = result.ConversationID;
+      const code = String(result.ResultCode ?? "");
+      const desc = result.ResultDesc ?? "";
+      const success = code === "0";
+
+      await sql`
+        update payouts
+        set status = ${success ? "success" : "failed"},
+            result_code = ${code},
+            result_desc = ${desc},
+            updated_at = now()
+        where conversation_id = ${convId}
+      `;
+    }
+  } catch (e) {
+    console.error("[b2c result] error", e);
+  }
+  res.json({ ResultCode: 0, ResultDesc: "Accepted" });
+});
+
+app.post("/api/payments/mpesa/b2c/timeout", async (req, res) => {
+  try {
+    const result = req.body?.Result;
+    if (result?.ConversationID) {
+      await sql`
+        update payouts
+        set status = 'timeout', updated_at = now()
+        where conversation_id = ${result.ConversationID}
+      `;
+    }
+  } catch (e) {
+    console.error("[b2c timeout] error", e);
+  }
+  res.json({ ResultCode: 0, ResultDesc: "Accepted" });
+});
+
+// =====================================================
+// MPESA STK PUSH
 // =====================================================
 
 app.post("/api/payments/mpesa/stkpush", requireUser, async (req, res) => {
-  const data = z
-    .object({
-      amount: z.number().positive(),
-      phone: z.string().min(8),
-      productId: z.string().optional(),
-      bookingId: z.string().optional(),
-    })
-    .parse(req.body);
+  try {
+    const data = z
+      .object({
+        amount: z.number().positive(),
+        phone: z.string().min(8),
+        productId: z.string().optional(),
+        bookingId: z.string().optional(),
+      })
+      .parse(req.body);
 
-  const base =
-    process.env.MPESA_ENVIRONMENT === "production"
-      ? "https://api.safaricom.co.ke"
-      : "https://sandbox.safaricom.co.ke";
-  const auth = Buffer.from(
-    `${process.env.MPESA_CONSUMER_KEY}:${process.env.MPESA_CONSUMER_SECRET}`,
-  ).toString("base64");
-  const access = (await fetch(`${base}/oauth/v1/generate?grant_type=client_credentials`, {
-    headers: { Authorization: `Basic ${auth}` },
-  }).then((r) => r.json())) as { access_token: string };
-  const timestamp = new Date().toISOString().replace(/[-:TZ.]/g, "").slice(0, 14);
-  const password = Buffer.from(
-    `${process.env.MPESA_SHORTCODE}${process.env.MPESA_PASSKEY}${timestamp}`,
-  ).toString("base64");
+    const phone = formatMpesaPhone(data.phone);
+    if (!/^254(7|1)\d{8}$/.test(phone)) {
+      return res.status(400).json({
+        ok: false,
+        error: "Invalid phone number. Use format 07XXXXXXXX or 2547XXXXXXXX.",
+      });
+    }
 
-  const response = await fetch(`${base}/mpesa/stkpush/v1/processrequest`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${access.access_token}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      BusinessShortCode: process.env.MPESA_SHORTCODE,
-      Password: password,
-      Timestamp: timestamp,
-      TransactionType: "CustomerPayBillOnline",
-      Amount: data.amount,
-      PartyA: data.phone,
-      PartyB: process.env.MPESA_SHORTCODE,
-      PhoneNumber: data.phone,
-      CallBackURL: process.env.MPESA_CALLBACK_URL,
-      AccountReference: "Victor",
-      TransactionDesc: "Victor marketplace payment",
-    }),
-  }).then((r) => r.json());
+    const token = await getDarajaToken();
+    const base = darajaBase();
+    const timestamp = darajaTimestamp();
+    const shortcode = process.env.MPESA_SHORTCODE || "";
+    const passkey = process.env.MPESA_PASSKEY || "";
+    const password = Buffer.from(`${shortcode}${passkey}${timestamp}`).toString("base64");
 
-  let orderId: string | null = null;
-  if (data.productId) {
-    const orderRows = await sql`
-      insert into orders (clerk_user_id, product_id, amount, phone, status)
-      values (${res.locals.userId}, ${data.productId}, ${data.amount}, ${data.phone}, 'pending')
-      returning id
+    const stkResp = await fetch(`${base}/mpesa/stkpush/v1/processrequest`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        BusinessShortCode: shortcode,
+        Password: password,
+        Timestamp: timestamp,
+        TransactionType: "CustomerPayBillOnline",
+        Amount: Math.round(data.amount),
+        PartyA: phone,
+        PartyB: shortcode,
+        PhoneNumber: phone,
+        CallBackURL: process.env.MPESA_CALLBACK_URL,
+        AccountReference: "Victor-Mart",
+        TransactionDesc: "Victor-Mart payment",
+      }),
+    });
+
+    const rawText = await stkResp.text();
+    let raw: any = null;
+    try {
+      raw = rawText ? JSON.parse(rawText) : null;
+    } catch {
+      raw = { rawText };
+    }
+
+    console.log("[mpesa] stkpush status:", stkResp.status, "raw:", JSON.stringify(raw));
+
+    if (!stkResp.ok || !raw || raw.ResponseCode !== "0") {
+      return res.status(400).json({
+        ok: false,
+        error:
+          raw?.errorMessage ||
+          raw?.ResponseDescription ||
+          `M-Pesa request was rejected (HTTP ${stkResp.status})`,
+        detail: raw,
+      });
+    }
+
+    const checkoutId: string | undefined =
+      raw.CheckoutRequestID ?? raw.checkoutRequestId;
+
+    if (!checkoutId) {
+      console.error("[mpesa] missing CheckoutRequestID in:", raw);
+      return res.status(502).json({
+        ok: false,
+        error: "M-Pesa accepted the request but returned no checkout ID.",
+        detail: raw,
+      });
+    }
+
+    let orderId: string | null = null;
+    if (data.productId) {
+      const orderRows = await sql`
+        insert into orders (clerk_user_id, product_id, amount, phone, status)
+        values (${res.locals.userId}, ${data.productId}, ${data.amount}, ${phone}, 'pending')
+        returning id
+      `;
+      orderId = orderRows[0]?.id ?? null;
+    }
+
+    let bookingId: string | null = data.bookingId ?? null;
+    if (bookingId) {
+      const bRows = await sql`
+        update bookings
+        set phone = ${phone}, amount = ${data.amount}, status = 'pending'
+        where id = ${bookingId} and clerk_user_id = ${res.locals.userId}
+        returning id
+      `;
+      if (bRows.length === 0) bookingId = null;
+    }
+
+    await sql`
+      insert into payments (clerk_user_id, phone, amount, checkout_request_id, status, order_id, booking_id)
+      values (${res.locals.userId}, ${phone}, ${data.amount}, ${checkoutId}, 'pending', ${orderId}, ${bookingId})
     `;
-    orderId = orderRows[0]?.id ?? null;
-  }
 
-  await sql`
-    insert into payments (clerk_user_id, phone, amount, checkout_request_id, status, order_id)
-    values (${res.locals.userId}, ${data.phone}, ${data.amount}, ${response.CheckoutRequestID || null}, 'pending', ${orderId})
-  `;
+    if (data.productId) {
+      const prodRows = await sql`
+        select p.name, p.owner_id, p.seller from products p where p.id = ${data.productId} limit 1
+      `;
+      const prod = prodRows[0];
 
-  if (data.productId) {
-    const prodRows = await sql`
-      select p.name, p.owner_id, p.seller from products p where p.id = ${data.productId} limit 1
-    `;
-    const prod = prodRows[0];
-
-    await notify(
-      res.locals.userId as string,
-      "order_created",
-      "Order started",
-      `Confirm your payment of KES ${data.amount.toLocaleString()} on your phone to complete the order for ${prod?.name ?? "your item"}.`,
-      "product",
-      data.productId,
-    );
-
-    if (prod?.owner_id) {
       await notify(
-        prod.owner_id,
+        res.locals.userId as string,
         "order_created",
-        "New order in progress",
-        `A customer started a payment of KES ${data.amount.toLocaleString()} for ${prod.name}.`,
+        "Order started",
+        `Confirm your payment of KES ${data.amount.toLocaleString()} on your phone to complete the order for ${prod?.name ?? "your item"}.`,
         "product",
         data.productId,
       );
-    }
-  } else if (data.bookingId) {
-    await notify(
-      res.locals.userId as string,
-      "order_created",
-      "Booking payment started",
-      `Confirm your payment of KES ${data.amount.toLocaleString()} on your phone.`,
-    );
-  }
 
-  res.status(201).json(response);
+      if (prod?.owner_id) {
+        await notify(
+          prod.owner_id,
+          "order_created",
+          "New order in progress",
+          `A customer started a payment of KES ${data.amount.toLocaleString()} for ${prod.name}.`,
+          "product",
+          data.productId,
+        );
+      }
+    } else if (bookingId) {
+      await notify(
+        res.locals.userId as string,
+        "order_created",
+        "Booking payment started",
+        `Confirm your payment of KES ${data.amount.toLocaleString()} on your phone.`,
+      );
+    }
+
+    return res.status(201).json({
+      ok: true,
+      checkoutRequestId: checkoutId,
+      raw,
+    });
+  } catch (e) {
+    console.error("[mpesa] stkpush error", e);
+    return res.status(500).json({
+      ok: false,
+      error: e instanceof Error ? e.message : "M-Pesa request failed",
+    });
+  }
 });
 
 app.post("/api/payments/mpesa/callback", async (req, res) => {
-  const callback = req.body?.Body?.stkCallback;
-  if (callback?.CheckoutRequestID) {
-    const success = callback.ResultCode === 0;
+  try {
+    const callback = req.body?.Body?.stkCallback;
+    if (callback?.CheckoutRequestID) {
+      const success = callback.ResultCode === 0;
 
-    const payRows = await sql`
-      update payments
-      set status = ${success ? "paid" : "failed"}
-      where checkout_request_id = ${callback.CheckoutRequestID}
-      returning clerk_user_id, amount, order_id
-    `;
-    const pay = payRows[0];
-
-    if (pay?.order_id) {
-      await sql`
-        update orders set status = ${success ? "paid" : "cancelled"}
-        where id = ${pay.order_id}
+      const payRows = await sql`
+        update payments
+        set status = ${success ? "paid" : "failed"}
+        where checkout_request_id = ${callback.CheckoutRequestID}
+        returning clerk_user_id, amount, order_id, booking_id
       `;
-    }
+      const pay = payRows[0];
 
-    if (pay?.clerk_user_id) {
-      if (success) {
-        await notify(
-          pay.clerk_user_id,
-          "payment_paid",
-          "Payment received ✅",
-          `Your payment of KES ${Number(pay.amount).toLocaleString()} was successful.`,
-        );
-      } else {
-        const payRow = await sql`
-          select p.order_id, o.product_id, pr.name as product_name
-          from payments p
-          left join orders o on o.id = p.order_id
-          left join products pr on pr.id = o.product_id
-          where p.checkout_request_id = ${callback.CheckoutRequestID}
-          limit 1
+      if (pay?.order_id) {
+        await sql`
+          update orders set status = ${success ? "paid" : "cancelled"}
+          where id = ${pay.order_id}
         `;
-        const row = payRow[0];
-        await notify(
-          pay.clerk_user_id,
-          "payment_failed",
-          "Payment failed",
-          `Your payment of KES ${Number(pay.amount).toLocaleString()} did not complete. Tap to try again.`,
-          row?.product_id ? "checkout" : undefined,
-          row?.product_id ?? undefined,
-          `payment_failed:${callback.CheckoutRequestID}`,
-        );
+      }
+
+      if (pay?.booking_id) {
+        await sql`
+          update bookings set status = ${success ? "confirmed" : "cancelled"}
+          where id = ${pay.booking_id}
+        `;
+      }
+
+      if (pay?.clerk_user_id) {
+        if (success) {
+          await notify(
+            pay.clerk_user_id,
+            "payment_paid",
+            "Payment received",
+            `Your payment of KES ${Number(pay.amount).toLocaleString()} was successful.`,
+          );
+        } else {
+          const payRow = await sql`
+            select p.order_id, o.product_id, pr.name as product_name
+            from payments p
+            left join orders o on o.id = p.order_id
+            left join products pr on pr.id = o.product_id
+            where p.checkout_request_id = ${callback.CheckoutRequestID}
+            limit 1
+          `;
+          const row = payRow[0];
+          await notify(
+            pay.clerk_user_id,
+            "payment_failed",
+            "Payment failed",
+            `Your payment of KES ${Number(pay.amount).toLocaleString()} did not complete. Tap to try again.`,
+            row?.product_id ? "checkout" : undefined,
+            row?.product_id ?? undefined,
+            `payment_failed:${callback.CheckoutRequestID}`,
+          );
+        }
       }
     }
+  } catch (e) {
+    console.error("[mpesa] callback error", e);
   }
   res.json({ ResultCode: 0, ResultDesc: "Accepted" });
+});
+
+// GET payment status by checkout request id
+app.get("/api/me/payment-status", requireUser, async (req, res) => {
+  try {
+    const checkoutRequestId = String(req.query.checkoutRequestId || "");
+    if (!checkoutRequestId) {
+      return res.status(400).json({ error: "checkoutRequestId required" });
+    }
+    const rows = await sql`
+      select status, order_id, booking_id
+      from payments
+      where checkout_request_id = ${checkoutRequestId}
+        and clerk_user_id = ${res.locals.userId}
+      limit 1
+    `;
+    if (rows.length === 0) return res.status(404).json({ error: "Not found" });
+    res.json({ status: rows[0].status });
+  } catch (e) {
+    console.error("[payment-status] error", e);
+    res.status(500).json({ error: "Could not load payment status" });
+  }
+});
+
+// Cancel a pending payment (user-initiated)
+app.post("/api/payments/mpesa/cancel", requireUser, async (req, res) => {
+  try {
+    const data = z.object({ checkoutRequestId: z.string().min(1) }).parse(req.body);
+    const rows = await sql`
+      update payments
+      set status = 'cancelled'
+      where checkout_request_id = ${data.checkoutRequestId}
+        and clerk_user_id = ${res.locals.userId}
+        and status = 'pending'
+      returning id, order_id, booking_id
+    `;
+    if (rows.length === 0) return res.status(404).json({ error: "Pending payment not found" });
+
+    const row = rows[0];
+    if (row.order_id) {
+      await sql`update orders set status = 'cancelled' where id = ${row.order_id}`;
+    }
+    if (row.booking_id) {
+      await sql`update bookings set status = 'cancelled' where id = ${row.booking_id}`;
+    }
+    res.json({ ok: true });
+  } catch (e) {
+    console.error("[payment-cancel] error", e);
+    res.status(500).json({ error: "Could not cancel payment" });
+  }
 });
 
 // =====================================================

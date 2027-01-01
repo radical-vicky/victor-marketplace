@@ -2,7 +2,7 @@
 import { router, useFocusEffect, useNavigation } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { Image as ExpoImage } from "expo-image";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Pressable,
   RefreshControl,
@@ -93,6 +93,16 @@ export default function BookingsScreen() {
     }, [load]),
   );
 
+  // Poll every 5s while focused so M-Pesa callback status updates appear live
+  useFocusEffect(
+    useCallback(() => {
+      const interval = setInterval(() => {
+        void load();
+      }, 5000);
+      return () => clearInterval(interval);
+    }, [load]),
+  );
+
   const statusMeta = (status: string) => {
     if (status === "confirmed" || status === "paid")
       return { bg: "bg-[#dcfce7]", text: "text-[#15803d]", icon: "checkmark-circle" as const };
@@ -106,9 +116,20 @@ export default function BookingsScreen() {
   const activeTitle =
     tab === "my-bookings" ? "Bookings" : tab === "my-orders" ? "Orders" : "Sales";
 
+  const tabs = useMemo(
+    () => [
+      { key: "my-bookings" as Tab, label: "Bookings", icon: "calendar-outline" as const, count: myBookings.length },
+      { key: "my-orders" as Tab, label: "Orders", icon: "bag-handle-outline" as const, count: myOrders.length },
+      { key: "sales" as Tab, label: "Sales", icon: "pricetag-outline" as const, count: sales.bookings.length + sales.orders.length },
+    ],
+    [myBookings.length, myOrders.length, sales.bookings.length, sales.orders.length],
+  );
+
+  const populatedTabs = tabs.filter((t) => t.count > 0);
+  const showTabBar = !loading && populatedTabs.length > 1;
+
   return (
     <SafeAreaView className="flex-1 bg-white" edges={["top"]}>
-      {/* Header */}
       <View className="flex-row items-center justify-between px-4 py-3 border-b border-[#efefef]">
         <Text className="text-2xl font-bold text-[#171717]">{activeTitle}</Text>
         <Pressable
@@ -126,33 +147,41 @@ export default function BookingsScreen() {
         </Pressable>
       </View>
 
-      {/* Segmented sub-tabs */}
-      <View className="flex-row gap-2 px-4 pt-3 pb-2 bg-white">
-        {[
-          { key: "my-bookings" as Tab, label: "Bookings", icon: "calendar-outline" as const, count: myBookings.length },
-          { key: "my-orders" as Tab, label: "Orders", icon: "bag-handle-outline" as const, count: myOrders.length },
-          { key: "sales" as Tab, label: "Sales", icon: "pricetag-outline" as const, count: sales.bookings.length + sales.orders.length },
-        ].map((t) => {
-          const active = tab === t.key;
-          return (
-            <Pressable
-              key={t.key}
-              onPress={() => setTab(t.key)}
-              className={`flex-1 flex-row items-center justify-center gap-1.5 rounded-full py-2 ${
-                active ? "bg-[#171717]" : "bg-[#f4f4f5]"
-              }`}
-            >
-              <Ionicons name={t.icon} size={15} color={active ? "#ffffff" : "#52525b"} />
-              <Text
-                className={`text-[11px] font-bold ${active ? "text-white" : "text-[#52525b]"}`}
+      {showTabBar ? (
+        <View className="flex-row gap-2 px-4 pt-3 pb-2 bg-white">
+          {tabs.map((t) => {
+            const active = tab === t.key;
+            const empty = t.count === 0;
+            return (
+              <Pressable
+                key={t.key}
+                onPress={() => setTab(t.key)}
+                className={`flex-1 flex-row items-center justify-center gap-1.5 rounded-full py-2 ${
+                  active
+                    ? "bg-[#171717]"
+                    : empty
+                      ? "bg-[#fafafa] border border-[#efefef]"
+                      : "bg-[#f4f4f5]"
+                }`}
               >
-                {t.label}
-                {t.count > 0 ? ` ${t.count}` : ""}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
+                <Ionicons
+                  name={t.icon}
+                  size={15}
+                  color={active ? "#ffffff" : empty ? "#8e8e93" : "#52525b"}
+                />
+                <Text
+                  className={`text-[11px] font-bold ${
+                    active ? "text-white" : empty ? "text-[#8e8e93]" : "text-[#52525b]"
+                  }`}
+                >
+                  {t.label}
+                  {t.count > 0 ? ` ${t.count}` : ""}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      ) : null}
 
       <ScrollView
         showsVerticalScrollIndicator={false}

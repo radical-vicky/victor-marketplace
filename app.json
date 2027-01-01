@@ -1,4 +1,4 @@
-﻿{
+{
   "expo": {
     "name": "Victor-Mart",
     "slug": "Victor-Mart",
@@ -67,7 +67,11 @@
         "asyncRoutes": {
           "web": true
         }
+      },
+      "eas": {
+        "projectId": "b28d6d80-1607-4b1f-a7d0-6ab01708311c"
       }
-    }
+    },
+    "owner": "gracekavai"
   }
 }

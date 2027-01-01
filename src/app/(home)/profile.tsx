@@ -2,14 +2,13 @@
 import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
   Dimensions,
   Image as RNImage,
   KeyboardAvoidingView,
-  Modal,
   Platform,
   Pressable,
   RefreshControl,
@@ -39,7 +38,7 @@ const GRID_TILE = (winW - GRID_GAP * (GRID_COL - 1)) / GRID_COL;
 
 export default function ProfileScreen() {
   const { user } = useUser();
-  const { signOut, getToken } = useAuth();
+  const { signOut, getToken, isLoaded, isSignedIn } = useAuth();
   const insets = useSafeAreaInsets();
   const { listings, loading, error, refresh, setListings } = useMyListings();
 
@@ -64,11 +63,21 @@ export default function ProfileScreen() {
 
   const [editMode, setEditMode] = useState<"none" | "phone" | "name">("none");
   const [tempValue, setTempValue] = useState("");
+  const editScrollRef = useRef<ScrollView>(null);
 
   const [salesBookings, setSalesBookings] = useState<any[]>([]);
   const [salesOrders, setSalesOrders] = useState<any[]>([]);
 
+  const isAdmin = useMemo(() => {
+    if (!user?.id) return false;
+    return (process.env.EXPO_PUBLIC_ADMIN_CLERK_IDS || "")
+      .split(",")
+      .map((s) => s.trim())
+      .includes(user.id);
+  }, [user?.id]);
+
   useEffect(() => {
+    if (!isLoaded || !isSignedIn) return;
     let mounted = true;
     marketplaceApi
       .getProfile(getToken)
@@ -88,21 +97,23 @@ export default function ProfileScreen() {
     return () => {
       mounted = false;
     };
-  }, [getToken]);
+  }, [getToken, isLoaded, isSignedIn]);
 
   const loadSales = useCallback(async () => {
+    if (!isLoaded || !isSignedIn) return;
     try {
       const s = await marketplaceApi.mySales(getToken);
       setSalesBookings(s.bookings ?? []);
       setSalesOrders(s.orders ?? []);
     } catch {}
-  }, [getToken]);
+  }, [getToken, isLoaded, isSignedIn]);
 
   useEffect(() => {
     void loadSales();
   }, [loadSales]);
 
   const handleRefresh = async () => {
+    if (!isLoaded || !isSignedIn) return;
     setRefreshing(true);
     try {
       const p = await marketplaceApi.getProfile(getToken).catch(() => null);
@@ -357,6 +368,28 @@ export default function ProfileScreen() {
     [listings, salesBookings, salesOrders],
   );
 
+  if (isLoaded && !isSignedIn) {
+    return (
+      <SafeAreaView className="flex-1 bg-white" edges={["top"]}>
+        <View className="items-center justify-center flex-1 px-6">
+          <View className="items-center justify-center w-16 h-16 bg-[#f4f4f5] rounded-full">
+            <Ionicons name="person-outline" size={28} color="#71717a" />
+          </View>
+          <Text className="mt-4 text-lg font-bold text-[#171717]">You're signed out</Text>
+          <Text className="mt-2 text-center text-sm text-[#8e8e93]">
+            Sign in to view your profile, listings, and payouts.
+          </Text>
+          <Pressable
+            onPress={() => router.replace("/(auth)/sign-in")}
+            className="mt-5 rounded-full bg-[#171717] px-6 py-3"
+          >
+            <Text className="text-sm font-bold text-white">Sign in</Text>
+          </Pressable>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
   return (
     <SafeAreaView className="flex-1 bg-white" edges={["top"]}>
       <ScrollView
@@ -370,9 +403,8 @@ export default function ProfileScreen() {
           />
         }
       >
-        {/* Instagram-style header */}
         <View className="flex-row items-center justify-between px-4 py-3 border-b border-[#efefef]">
-          <Text className="text-xl font-bold text-[#171717]">{displayName}</Text>
+          <Text className="text-xl font-bold text-[#171717]">Profile</Text>
           <View className="flex-row items-center gap-3">
             <Pressable
               onPress={() => router.push("/notifications")}
@@ -384,7 +416,14 @@ export default function ProfileScreen() {
               onPress={() => {
                 Alert.alert("Settings", "Manage your account", [
                   { text: "Cancel", style: "cancel" },
-                  { text: "Sign out", style: "destructive", onPress: () => signOut() },
+                  {
+                    text: "Sign out",
+                    style: "destructive",
+                    onPress: async () => {
+                      await signOut();
+                      router.replace("/(auth)/sign-in");
+                    },
+                  },
                 ]);
               }}
               className="items-center justify-center rounded-full h-9 w-9 bg-[#f4f4f5]"
@@ -394,7 +433,6 @@ export default function ProfileScreen() {
           </View>
         </View>
 
-        {/* Avatar + stats (Instagram profile layout) */}
         <View className="flex-row items-center px-4 mt-4">
           <Pressable onPress={() => void pickAvatar()} disabled={uploadingAvatar} className="relative">
             <View
@@ -408,7 +446,7 @@ export default function ProfileScreen() {
                 </View>
               ) : null}
             </View>
-            <View className="absolute items-center justify-center border-2 border-white rounded-full -bottom-1 -right-1 h-7 w-7 bg-[#0095f6]">
+            <View className="absolute items-center justify-center border-2 border-white rounded-full -bottom-1 -right-1 h-7 w-7 bg-[#171717]">
               <Ionicons name="camera" size={12} color="#ffffff" />
             </View>
           </Pressable>
@@ -423,7 +461,6 @@ export default function ProfileScreen() {
           </View>
         </View>
 
-        {/* Name + email + edit */}
         <View className="px-4 mt-4">
           <Pressable onPress={openEditName} className="flex-row items-center gap-1.5 self-start">
             <Text className="text-base font-bold text-[#171717]">{displayName}</Text>
@@ -434,7 +471,6 @@ export default function ProfileScreen() {
           </Text>
         </View>
 
-        {/* Highlight cards row — Instagram highlights feel */}
         <View className="flex-row gap-2 px-4 mt-4">
           <Pressable
             onPress={openEditPhone}
@@ -454,7 +490,7 @@ export default function ProfileScreen() {
             >
               {savedPhone || "Add phone"}
             </Text>
-            <Text className="mt-0.5 text-[10px] font-semibold text-[#0095f6]">
+            <Text className="mt-0.5 text-[10px] font-semibold text-[#52525b]">
               {savedPhone ? "Change" : "Add"}
             </Text>
           </Pressable>
@@ -472,11 +508,28 @@ export default function ProfileScreen() {
               </Text>
             </View>
             <Text className="mt-2 text-sm font-bold text-[#171717]">Products</Text>
-            <Text className="mt-0.5 text-[10px] font-semibold text-[#0095f6]">View liked</Text>
+            <Text className="mt-0.5 text-[10px] font-semibold text-[#52525b]">View liked</Text>
           </Pressable>
         </View>
 
-        {/* Actions row */}
+        {isAdmin ? (
+          <Pressable
+            onPress={() => router.push("/admin-payouts")}
+            className="flex-row items-center justify-between p-4 mx-4 mt-4 border rounded-2xl border-[#efefef] bg-white"
+          >
+            <View className="flex-row items-center gap-3">
+              <View className="items-center justify-center w-10 h-10 rounded-full bg-[#171717]">
+                <Ionicons name="cash" size={16} color="#ffffff" />
+              </View>
+              <View>
+                <Text className="text-sm font-bold text-[#171717]">Admin payouts</Text>
+                <Text className="text-xs text-[#8e8e93]">Settle seller & provider balances</Text>
+              </View>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color="#a1a1aa" />
+          </Pressable>
+        ) : null}
+
         <View className="flex-row gap-2 px-4 mt-4">
           <Pressable
             onPress={() => openCreate("provider")}
@@ -494,7 +547,6 @@ export default function ProfileScreen() {
           </Pressable>
         </View>
 
-        {/* Instagram-style segmented tabs */}
         <View className="flex-row gap-2 px-4 mt-5">
           {(["services", "products", "sales"] as const).map((t) => {
             const active = tab === t;
@@ -529,14 +581,13 @@ export default function ProfileScreen() {
           })}
         </View>
 
-        {/* Content */}
         {loading ? (
           <View className="items-center mt-10">
             <ActivityIndicator color="#171717" />
           </View>
         ) : error ? (
-          <View className="p-4 mx-4 mt-4 border rounded-xl border-[#fee2e2] bg-[#fff1f2]">
-            <Text className="text-sm text-[#b42318]">{error}</Text>
+          <View className="p-4 mx-4 mt-4 border rounded-xl border-[#efefef] bg-[#fafafa]">
+            <Text className="text-sm text-[#52525b]">{error}</Text>
             <Pressable
               onPress={() => void refresh()}
               className="self-start px-4 py-2 mt-3 rounded-lg bg-[#171717]"
@@ -649,16 +700,14 @@ export default function ProfileScreen() {
         )}
       </ScrollView>
 
-      {/* Seller form modal — fixed bottom safe area */}
-      <Modal
-        visible={formMode !== "none"}
-        animationType="slide"
-        transparent
-        onRequestClose={closeForm}
-      >
-        <View className="justify-end flex-1 bg-black/50">
+      {/* Inline bottom sheet — Seller form */}
+      {formMode !== "none" ? (
+        <View
+          className="absolute inset-0 z-50 justify-end bg-black/50"
+          pointerEvents="box-none"
+        >
           <KeyboardAvoidingView
-            behavior={Platform.OS === "ios" ? "padding" : undefined}
+            behavior={Platform.OS === "ios" ? "padding" : "height"}
             className="max-h-[92%] rounded-t-3xl bg-white"
             style={{ paddingBottom: insets.bottom }}
           >
@@ -693,68 +742,80 @@ export default function ProfileScreen() {
             </ScrollView>
           </KeyboardAvoidingView>
         </View>
-      </Modal>
+      ) : null}
 
-      {/* Edit phone/name modal */}
-      <Modal
-        visible={editMode !== "none"}
-        animationType="slide"
-        transparent
-        onRequestClose={() => setEditMode("none")}
-      >
-        <View className="justify-end flex-1 bg-black/50">
+      {/* Inline bottom sheet — Edit phone/name, keyboard-safe */}
+      {editMode !== "none" ? (
+        <View className="absolute inset-0 z-50 justify-end bg-black/50">
           <KeyboardAvoidingView
-            behavior={Platform.OS === "ios" ? "padding" : undefined}
-            className="p-5 bg-white rounded-t-3xl"
-            style={{ paddingBottom: Math.max(insets.bottom, 20) }}
+            behavior={Platform.OS === "ios" ? "padding" : "height"}
+            className="bg-white rounded-t-3xl"
           >
-            <View className="flex-row items-center justify-between">
-              <Text className="text-lg font-bold text-[#171717]">
-                {editMode === "phone" ? "M-Pesa phone" : "Display name"}
-              </Text>
-              <Pressable onPress={() => setEditMode("none")}>
-                <Ionicons name="close" size={22} color="#171717" />
-              </Pressable>
-            </View>
-            <Text className="mt-1 text-xs text-[#8e8e93]">
-              {editMode === "phone"
-                ? "Used for checkout payments, bookings and payouts."
-                : "Shown on your listings and profile."}
-            </Text>
-            <TextInput
-              autoFocus
-              value={tempValue}
-              onChangeText={setTempValue}
-              placeholder={editMode === "phone" ? "07XX XXX XXX" : "Your display name"}
-              keyboardType={editMode === "phone" ? "phone-pad" : "default"}
-              placeholderTextColor="#a1a1aa"
-              className="h-12 px-4 mt-4 text-base bg-[#fafafa] border rounded-xl border-[#efefef] text-[#171717]"
-            />
-            <View className="flex-row gap-2 mt-4">
-              <Pressable
-                onPress={() => setEditMode("none")}
-                className="flex-1 py-3 border rounded-xl border-[#efefef]"
-              >
-                <Text className="text-sm font-semibold text-center text-[#171717]">Cancel</Text>
-              </Pressable>
-              <Pressable
-                onPress={() => {
-                  if (editMode === "phone") void savePhone(tempValue);
-                  else void saveName(tempValue);
-                }}
-                disabled={savingPhone || savingName}
-                className={`flex-1 rounded-xl py-3 ${
-                  savingPhone || savingName ? "bg-[#d4d4d8]" : "bg-[#0095f6]"
-                }`}
-              >
-                <Text className="text-sm font-bold text-center text-white">
-                  {savingPhone || savingName ? "Saving..." : "Save"}
+            <ScrollView
+              ref={editScrollRef}
+              contentContainerStyle={{
+                paddingHorizontal: 20,
+                paddingTop: 20,
+                paddingBottom: Math.max(insets.bottom, 24) + 120,
+              }}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
+              showsVerticalScrollIndicator={false}
+            >
+              <View className="flex-row items-center justify-between">
+                <Text className="text-lg font-bold text-[#171717]">
+                  {editMode === "phone" ? "M-Pesa phone" : "Display name"}
                 </Text>
-              </Pressable>
-            </View>
+                <Pressable onPress={() => setEditMode("none")}>
+                  <Ionicons name="close" size={22} color="#171717" />
+                </Pressable>
+              </View>
+              <Text className="mt-1 text-xs text-[#8e8e93]">
+                {editMode === "phone"
+                  ? "Used for checkout payments, bookings and payouts."
+                  : "Shown on your listings and profile."}
+              </Text>
+              <TextInput
+                autoFocus
+                value={tempValue}
+                onChangeText={setTempValue}
+                onFocus={() =>
+                  setTimeout(
+                    () => editScrollRef.current?.scrollToEnd({ animated: true }),
+                    200,
+                  )
+                }
+                placeholder={editMode === "phone" ? "07XX XXX XXX" : "Your display name"}
+                keyboardType={editMode === "phone" ? "phone-pad" : "default"}
+                placeholderTextColor="#a1a1aa"
+                className="h-12 px-4 mt-4 text-base bg-[#fafafa] border rounded-xl border-[#efefef] text-[#171717]"
+              />
+              <View className="flex-row gap-2 mt-4">
+                <Pressable
+                  onPress={() => setEditMode("none")}
+                  className="flex-1 py-3 border rounded-xl border-[#efefef]"
+                >
+                  <Text className="text-sm font-semibold text-center text-[#171717]">Cancel</Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => {
+                    if (editMode === "phone") void savePhone(tempValue);
+                    else void saveName(tempValue);
+                  }}
+                  disabled={savingPhone || savingName}
+                  className={`flex-1 rounded-xl py-3 ${
+                    savingPhone || savingName ? "bg-[#d4d4d8]" : "bg-[#171717]"
+                  }`}
+                >
+                  <Text className="text-sm font-bold text-center text-white">
+                    {savingPhone || savingName ? "Saving..." : "Save"}
+                  </Text>
+                </Pressable>
+              </View>
+            </ScrollView>
           </KeyboardAvoidingView>
         </View>
-      </Modal>
+      ) : null}
     </SafeAreaView>
   );
 }
@@ -808,7 +869,7 @@ function SalesTab({ bookings, orders }: { bookings: any[]; orders: any[] }) {
       : status === "completed" || status === "delivered"
         ? "text-[#3730a3]"
         : status === "cancelled"
-          ? "text-[#b42318]"
+          ? "text-[#52525b]"
           : "text-[#92400e]";
 
   return (

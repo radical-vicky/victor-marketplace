@@ -12,11 +12,14 @@ const apiUrl = process.env.EXPO_PUBLIC_API_URL;
 
 async function request<T>(path: string, token: string | null, init?: RequestInit): Promise<T> {
   if (!apiUrl) throw new Error("EXPO_PUBLIC_API_URL is not configured");
+
+  const cleanToken = token?.replace(/^Bearer\s+/i, "").trim() || null;
+
   const response = await fetch(`${apiUrl.replace(/\/$/, "")}${path}`, {
     ...init,
     headers: {
       "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(cleanToken ? { Authorization: `Bearer ${cleanToken}` } : {}),
       ...init?.headers,
     },
   });
@@ -29,9 +32,11 @@ async function request<T>(path: string, token: string | null, init?: RequestInit
       try {
         const j = JSON.parse(text);
         if (j?.error) errMsg = `${errMsg} — ${j.error}`;
-      } catch {
-        // body is not JSON
-      }
+      } catch {}
+    }
+    if (response.status === 401) {
+      errMsg =
+        "Your session has expired. Please sign out and sign in again, then retry.";
     }
     throw new Error(errMsg);
   }
@@ -47,6 +52,24 @@ async function request<T>(path: string, token: string | null, init?: RequestInit
   }
 }
 
+async function waitForToken(getToken: TokenGetter): Promise<string> {
+  for (let i = 0; i < 5; i++) {
+    const t = await getToken();
+    if (t && t.trim().length > 0) return t;
+    await new Promise((r) => setTimeout(r, 300 * (i + 1)));
+  }
+  throw new Error("Not signed in. Please sign in again to continue.");
+}
+
+async function authedRequest<T>(
+  getToken: TokenGetter,
+  path: string,
+  init?: RequestInit,
+): Promise<T> {
+  const token = await waitForToken(getToken);
+  return request<T>(path, token, init);
+}
+
 type Profile = {
   clerk_user_id: string;
   name: string | null;
@@ -57,22 +80,22 @@ type Profile = {
 
 export const marketplaceApi = {
   providers: async (getToken: TokenGetter) =>
-    request<Provider[]>("/api/providers", await getToken()),
+    authedRequest<Provider[]>(getToken, "/api/providers"),
 
   products: async (getToken: TokenGetter) =>
-    request<Product[]>("/api/products", await getToken()),
+    authedRequest<Product[]>(getToken, "/api/products"),
 
   providerById: async (getToken: TokenGetter, id: string) =>
-    request<Provider>(`/api/providers/${id}`, await getToken()),
+    authedRequest<Provider>(getToken, `/api/providers/${id}`),
 
   productById: async (getToken: TokenGetter, id: string) =>
-    request<Product>(`/api/products/${id}`, await getToken()),
+    authedRequest<Product>(getToken, `/api/products/${id}`),
 
   createBooking: async (
     getToken: TokenGetter,
     payload: { providerId?: string; slot?: string; phone: string },
   ) =>
-    request("/api/bookings", await getToken(), {
+    authedRequest(getToken, "/api/bookings", {
       method: "POST",
       body: JSON.stringify(payload),
     }),
@@ -81,22 +104,34 @@ export const marketplaceApi = {
     getToken: TokenGetter,
     payload: { phone: string; amount: number; productId?: string; bookingId?: string },
   ) =>
-    request("/api/payments/mpesa/stkpush", await getToken(), {
+    authedRequest(getToken, "/api/payments/mpesa/stkpush", {
       method: "POST",
       body: JSON.stringify(payload),
     }),
 
+  paymentStatus: async (getToken: TokenGetter, checkoutRequestId: string) =>
+    authedRequest<{ status: string }>(
+      getToken,
+      `/api/me/payment-status?checkoutRequestId=${encodeURIComponent(checkoutRequestId)}`,
+    ),
+
+  cancelPayment: async (getToken: TokenGetter, checkoutRequestId: string) =>
+    authedRequest<{ ok: boolean }>(getToken, "/api/payments/mpesa/cancel", {
+      method: "POST",
+      body: JSON.stringify({ checkoutRequestId }),
+    }),
+
   myListings: async (getToken: TokenGetter) =>
-    request<MyListings>("/api/me/listings", await getToken()),
+    authedRequest<MyListings>(getToken, "/api/me/listings"),
 
   createProvider: async (getToken: TokenGetter, payload: CreateProviderInput) =>
-    request<Provider>("/api/providers", await getToken(), {
+    authedRequest<Provider>(getToken, "/api/providers", {
       method: "POST",
       body: JSON.stringify(payload),
     }),
 
   createProduct: async (getToken: TokenGetter, payload: CreateProductInput) =>
-    request<Product>("/api/products", await getToken(), {
+    authedRequest<Product>(getToken, "/api/products", {
       method: "POST",
       body: JSON.stringify(payload),
     }),
@@ -106,7 +141,7 @@ export const marketplaceApi = {
     id: string,
     payload: Partial<CreateProviderInput>,
   ) =>
-    request<Provider>(`/api/providers/${id}`, await getToken(), {
+    authedRequest<Provider>(getToken, `/api/providers/${id}`, {
       method: "PATCH",
       body: JSON.stringify(payload),
     }),
@@ -116,129 +151,138 @@ export const marketplaceApi = {
     id: string,
     payload: Partial<CreateProductInput> & { in_stock?: boolean; stock_count?: number },
   ) =>
-    request<Product>(`/api/products/${id}`, await getToken(), {
+    authedRequest<Product>(getToken, `/api/products/${id}`, {
       method: "PATCH",
       body: JSON.stringify(payload),
     }),
 
   deleteProvider: async (getToken: TokenGetter, id: string) =>
-    request<void>(`/api/providers/${id}`, await getToken(), { method: "DELETE" }),
+    authedRequest<void>(getToken, `/api/providers/${id}`, { method: "DELETE" }),
 
   deleteProduct: async (getToken: TokenGetter, id: string) =>
-    request<void>(`/api/products/${id}`, await getToken(), { method: "DELETE" }),
+    authedRequest<void>(getToken, `/api/products/${id}`, { method: "DELETE" }),
 
   getProfile: async (getToken: TokenGetter) =>
-    request<Profile>("/api/me/profile", await getToken()),
+    authedRequest<Profile>(getToken, "/api/me/profile"),
 
   updateProfile: async (
     getToken: TokenGetter,
     payload: { name?: string; email?: string; phone?: string; avatar_url?: string },
   ) =>
-    request<Profile>("/api/me/profile", await getToken(), {
+    authedRequest<Profile>(getToken, "/api/me/profile", {
       method: "PUT",
       body: JSON.stringify(payload),
     }),
 
-  // ---- Bookings & Orders management ----
   providerBookings: async (getToken: TokenGetter, providerId: string) =>
-    request<any[]>(`/api/providers/${providerId}/bookings`, await getToken()),
+    authedRequest<any[]>(getToken, `/api/providers/${providerId}/bookings`),
 
   updateBookingStatus: async (
     getToken: TokenGetter,
     id: string,
     status: "pending" | "confirmed" | "completed" | "cancelled",
   ) =>
-    request<{ id: string; status: string }>(`/api/bookings/${id}`, await getToken(), {
+    authedRequest<{ id: string; status: string }>(getToken, `/api/bookings/${id}`, {
       method: "PATCH",
       body: JSON.stringify({ status }),
     }),
 
   productOrders: async (getToken: TokenGetter, productId: string) =>
-    request<any[]>(`/api/products/${productId}/orders`, await getToken()),
+    authedRequest<any[]>(getToken, `/api/products/${productId}/orders`),
 
   updateOrderStatus: async (
     getToken: TokenGetter,
     id: string,
     status: "pending" | "paid" | "delivered" | "cancelled",
   ) =>
-    request<{ id: string; status: string }>(`/api/orders/${id}`, await getToken(), {
+    authedRequest<{ id: string; status: string }>(getToken, `/api/orders/${id}`, {
       method: "PATCH",
       body: JSON.stringify({ status }),
     }),
 
   myBookings: async (getToken: TokenGetter) =>
-    request<any[]>("/api/me/bookings", await getToken()),
+    authedRequest<any[]>(getToken, "/api/me/bookings"),
 
   myOrders: async (getToken: TokenGetter) =>
-    request<any[]>("/api/me/orders", await getToken()),
+    authedRequest<any[]>(getToken, "/api/me/orders"),
 
   mySales: async (getToken: TokenGetter) =>
-    request<{ bookings: any[]; orders: any[] }>("/api/me/sales", await getToken()),
+    authedRequest<{ bookings: any[]; orders: any[] }>(getToken, "/api/me/sales"),
 
-  // ---- Notifications ----
   notifications: async (getToken: TokenGetter) =>
-    request<{ notifications: any[]; unreadCount: number }>(
+    authedRequest<{ notifications: any[]; unreadCount: number }>(
+      getToken,
       "/api/me/notifications",
-      await getToken(),
     ),
 
   markNotificationRead: async (getToken: TokenGetter, id: string) =>
-    request<{ id: string; read: boolean }>(`/api/notifications/${id}/read`, await getToken(), {
+    authedRequest<{ id: string; read: boolean }>(getToken, `/api/notifications/${id}/read`, {
       method: "PATCH",
     }),
 
   markAllNotificationsRead: async (getToken: TokenGetter) =>
-    request<{ ok: boolean }>("/api/me/notifications/read-all", await getToken(), {
+    authedRequest<{ ok: boolean }>(getToken, "/api/me/notifications/read-all", {
       method: "PATCH",
     }),
 
   deleteNotification: async (getToken: TokenGetter, id: string) =>
-    request<void>(`/api/notifications/${id}`, await getToken(), { method: "DELETE" }),
+    authedRequest<void>(getToken, `/api/notifications/${id}`, { method: "DELETE" }),
 
-  // ---- Saved products ----
   savedProducts: async (getToken: TokenGetter) =>
-    request<any[]>("/api/me/saved-products", await getToken()),
+    authedRequest<any[]>(getToken, "/api/me/saved-products"),
 
   saveProduct: async (getToken: TokenGetter, productId: string) =>
-    request<{ ok: boolean }>("/api/me/saved-products", await getToken(), {
+    authedRequest<{ ok: boolean }>(getToken, "/api/me/saved-products", {
       method: "POST",
       body: JSON.stringify({ productId }),
     }),
 
   unsaveProduct: async (getToken: TokenGetter, productId: string) =>
-    request<void>(`/api/me/saved-products/${productId}`, await getToken(), {
+    authedRequest<void>(getToken, `/api/me/saved-products/${productId}`, {
       method: "DELETE",
     }),
 
   isProductSaved: async (getToken: TokenGetter, productId: string) =>
-    request<{ saved: boolean }>(`/api/me/saved-products/${productId}`, await getToken()),
+    authedRequest<{ saved: boolean }>(getToken, `/api/me/saved-products/${productId}`),
 
-  // ---- Saved providers (services) ----
   savedProviders: async (getToken: TokenGetter) =>
-    request<any[]>("/api/me/saved-providers", await getToken()),
+    authedRequest<any[]>(getToken, "/api/me/saved-providers"),
 
   saveProvider: async (getToken: TokenGetter, providerId: string) =>
-    request<{ ok: boolean }>("/api/me/saved-providers", await getToken(), {
+    authedRequest<{ ok: boolean }>(getToken, "/api/me/saved-providers", {
       method: "POST",
       body: JSON.stringify({ providerId }),
     }),
 
   unsaveProvider: async (getToken: TokenGetter, providerId: string) =>
-    request<void>(`/api/me/saved-providers/${providerId}`, await getToken(), {
+    authedRequest<void>(getToken, `/api/me/saved-providers/${providerId}`, {
       method: "DELETE",
     }),
 
   isProviderSaved: async (getToken: TokenGetter, providerId: string) =>
-    request<{ saved: boolean }>(`/api/me/saved-providers/${providerId}`, await getToken()),
+    authedRequest<{ saved: boolean }>(getToken, `/api/me/saved-providers/${providerId}`),
 
-  // ---- Cloudinary upload ----
+  adminOwed: async (getToken: TokenGetter) =>
+    authedRequest<any[]>(getToken, "/api/admin/owed"),
+
+  adminPayout: async (
+    getToken: TokenGetter,
+    payload: { ownerId: string; amount: number; phone: string },
+  ) =>
+    authedRequest<any>(getToken, "/api/admin/payouts", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
   uploadImage: async (
     getToken: TokenGetter,
     localUri: string,
     folder: "providers" | "products" | "avatars",
   ) => {
-    const token = await getToken();
+    const token = await waitForToken(getToken);
     if (!apiUrl) throw new Error("EXPO_PUBLIC_API_URL is not configured");
+
+    const cleanToken = token.replace(/^Bearer\s+/i, "").trim();
 
     const sig = await request<{
       timestamp: number;
@@ -246,7 +290,7 @@ export const marketplaceApi = {
       signature: string;
       apiKey: string;
       cloudName: string;
-    }>("/api/uploads/signature", token, {
+    }>("/api/uploads/signature", cleanToken, {
       method: "POST",
       body: JSON.stringify({ folder: `victor/${folder}` }),
     });
