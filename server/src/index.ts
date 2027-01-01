@@ -476,6 +476,7 @@ app.get("/api/me/bookings", requireUser, async (_req, res) => {
   const user = res.locals.userId as string;
   const rows = await sql`
     select b.id, b.slot, b.phone, b.status, b.amount, b.created_at,
+           b.customer_confirmed,
            pr.id as provider_id, pr.name as provider_name, pr.image as provider_image
     from bookings b
     join providers pr on pr.id = b.provider_id
@@ -483,6 +484,48 @@ app.get("/api/me/bookings", requireUser, async (_req, res) => {
     order by b.created_at desc
   `;
   res.json(rows);
+});
+
+// Customer confirms the service was done
+app.post("/api/bookings/:id/confirm", requireUser, async (req, res) => {
+  try {
+    const user = res.locals.userId as string;
+    const rows = await sql`
+      update bookings
+      set status = 'verified', customer_confirmed = true
+      where id = ${req.params.id}
+        and clerk_user_id = ${user}
+        and status in ('confirmed','completed')
+      returning id, status
+    `;
+    if (rows.length === 0) {
+      return res
+        .status(404)
+        .json({ error: "Booking not found or not ready to confirm" });
+    }
+
+    const ownerRows = await sql`
+      select p.owner_id, p.name from bookings b
+      join providers p on p.id = b.provider_id
+      where b.id = ${req.params.id} limit 1
+    `;
+    const owner = ownerRows[0];
+    if (owner?.owner_id) {
+      await notify(
+        owner.owner_id,
+        "booking_verified",
+        "Service confirmed by customer",
+        `The customer confirmed that the service (${owner.name}) was completed.`,
+        "provider",
+        req.params.id,
+      );
+    }
+
+    res.json(rows[0]);
+  } catch (e) {
+    console.error("[booking-confirm] error", e);
+    res.status(500).json({ error: "Could not confirm booking" });
+  }
 });
 
 // =====================================================
@@ -546,6 +589,7 @@ app.get("/api/me/sales", requireUser, async (_req, res) => {
   const [bookings, orders] = await Promise.all([
     sql`
       select b.id, b.slot, b.phone, b.status, b.amount, b.created_at,
+             b.customer_confirmed,
              b.clerk_user_id, p.id as provider_id, p.name as listing_name, p.image as listing_image
       from bookings b join providers p on p.id = b.provider_id
       where p.owner_id = ${owner}
@@ -577,22 +621,34 @@ app.get("/api/admin/owed", requireUser, requireAdmin, async (_req, res) => {
     paid_bookings as (
       select p.owner_id, sum(coalesce(b.amount,1500)) as amt
       from bookings b join providers p on p.id = b.provider_id
-      where b.status in ('confirmed','completed') and p.owner_id is not null
+      where b.status in ('verified','completed')
+        and b.customer_confirmed = true
+        and p.owner_id is not null
       group by p.owner_id
     ),
     paid_out as (
       select owner_id, sum(amount) as amt
       from payouts where status in ('success','pending')
       group by owner_id
+    ),
+    owners as (
+      select coalesce(po.owner_id, pb.owner_id) as owner_id,
+             coalesce(po.amt,0) + coalesce(pb.amt,0) as earned,
+             coalesce(paid_out.amt,0) as paid_out
+      from paid_orders po
+      full outer join paid_bookings pb on pb.owner_id = po.owner_id
+      left join paid_out on paid_out.owner_id = coalesce(po.owner_id, pb.owner_id)
     )
     select
-      coalesce(po.owner_id, pb.owner_id) as owner_id,
-      coalesce(po.amt,0) + coalesce(pb.amt,0) as earned,
-      coalesce(paid_out.amt,0) as paid_out,
-      coalesce(po.amt,0) + coalesce(pb.amt,0) - coalesce(paid_out.amt,0) as owed
-    from paid_orders po
-    full outer join paid_bookings pb on pb.owner_id = po.owner_id
-    left join paid_out on paid_out.owner_id = coalesce(po.owner_id, pb.owner_id)
+      o.owner_id,
+      o.earned,
+      o.paid_out,
+      o.earned - o.paid_out as owed,
+      pr.name as owner_name,
+      pr.email as owner_email,
+      pr.phone as owner_phone
+    from owners o
+    left join profiles pr on pr.clerk_user_id = o.owner_id
     order by owed desc
   `;
   res.json(rows);
@@ -933,7 +989,6 @@ app.post("/api/payments/mpesa/callback", async (req, res) => {
   res.json({ ResultCode: 0, ResultDesc: "Accepted" });
 });
 
-// GET payment status by checkout request id
 app.get("/api/me/payment-status", requireUser, async (req, res) => {
   try {
     const checkoutRequestId = String(req.query.checkoutRequestId || "");
@@ -955,7 +1010,6 @@ app.get("/api/me/payment-status", requireUser, async (req, res) => {
   }
 });
 
-// Cancel a pending payment (user-initiated)
 app.post("/api/payments/mpesa/cancel", requireUser, async (req, res) => {
   try {
     const data = z.object({ checkoutRequestId: z.string().min(1) }).parse(req.body);
@@ -1285,4 +1339,4 @@ app.get("/api/me/saved-providers/:providerId", requireUser, async (req, res) => 
   }
 });
 
-app.listen(port, "0.0.0.0", () => console.log(`Victor API listening on ${port}`));
+app.listen(port, "0.0.0.0", () => console.log(`Victor API listening on port ${port}`));

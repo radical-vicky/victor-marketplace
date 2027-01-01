@@ -52,12 +52,41 @@ async function request<T>(path: string, token: string | null, init?: RequestInit
   }
 }
 
+/**
+ * Waits for Clerk to provide a valid session token.
+ * Retries aggressively because the native and JS SDKs can briefly
+ * disagree on the active client right after sign-in [citation:4][citation:11].
+ */
 async function waitForToken(getToken: TokenGetter): Promise<string> {
-  for (let i = 0; i < 5; i++) {
-    const t = await getToken();
-    if (t && t.trim().length > 0) return t;
-    await new Promise((r) => setTimeout(r, 300 * (i + 1)));
+  let lastError: unknown = null;
+
+  for (let i = 0; i < 8; i++) {
+    try {
+      const t = await getToken();
+      if (t && t.trim().length > 0) {
+        return t;
+      }
+    } catch (e) {
+      lastError = e;
+      // "No session was found with id sess_..." — retry after a short delay
+      const msg = e instanceof Error ? e.message : String(e);
+      if (!msg.includes("session") && !msg.includes("sess_")) {
+        throw e;
+      }
+    }
+    await new Promise((r) => setTimeout(r, 250 * (i + 1)));
   }
+
+  if (lastError) {
+    const msg = lastError instanceof Error ? lastError.message : String(lastError);
+    if (msg.includes("session") || msg.includes("sess_")) {
+      throw new Error(
+        "Your sign-in session is still syncing. Please wait a moment and try again.",
+      );
+    }
+    throw lastError;
+  }
+
   throw new Error("Not signed in. Please sign in again to continue.");
 }
 
@@ -185,6 +214,11 @@ export const marketplaceApi = {
     authedRequest<{ id: string; status: string }>(getToken, `/api/bookings/${id}`, {
       method: "PATCH",
       body: JSON.stringify({ status }),
+    }),
+
+  confirmBooking: async (getToken: TokenGetter, id: string) =>
+    authedRequest<{ id: string; status: string }>(getToken, `/api/bookings/${id}/confirm`, {
+      method: "POST",
     }),
 
   productOrders: async (getToken: TokenGetter, productId: string) =>

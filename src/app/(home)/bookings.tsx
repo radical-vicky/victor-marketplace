@@ -4,6 +4,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { Image as ExpoImage } from "expo-image";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  Alert,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -55,6 +56,7 @@ export default function BookingsScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [unread, setUnread] = useState(0);
+  const [confirmingId, setConfirmingId] = useState<string | null>(null);
 
   useEffect(() => {
     const label =
@@ -93,7 +95,6 @@ export default function BookingsScreen() {
     }, [load]),
   );
 
-  // Poll every 5s while focused so M-Pesa callback status updates appear live
   useFocusEffect(
     useCallback(() => {
       const interval = setInterval(() => {
@@ -104,6 +105,8 @@ export default function BookingsScreen() {
   );
 
   const statusMeta = (status: string) => {
+    if (status === "verified")
+      return { bg: "bg-[#171717]", text: "text-white", icon: "shield-checkmark" as const };
     if (status === "confirmed" || status === "paid")
       return { bg: "bg-[#dcfce7]", text: "text-[#15803d]", icon: "checkmark-circle" as const };
     if (status === "completed" || status === "delivered")
@@ -111,6 +114,29 @@ export default function BookingsScreen() {
     if (status === "cancelled")
       return { bg: "bg-[#f4f4f5]", text: "text-[#52525b]", icon: "close-circle" as const };
     return { bg: "bg-[#fef3c7]", text: "text-[#92400e]", icon: "time" as const };
+  };
+
+  const confirmService = async (bookingId: string) => {
+    if (confirmingId) return;
+    setConfirmingId(bookingId);
+    try {
+      await marketplaceApi.confirmBooking(getToken, bookingId);
+      setMyBookings((prev) =>
+        prev.map((x) =>
+          x.id === bookingId
+            ? { ...x, status: "verified", customer_confirmed: true }
+            : x,
+        ),
+      );
+      Alert.alert(
+        "Service confirmed",
+        "Thanks! The provider has been notified and the amount will be released to them.",
+      );
+    } catch (e) {
+      Alert.alert("Could not confirm", e instanceof Error ? e.message : "Try again");
+    } finally {
+      setConfirmingId(null);
+    }
   };
 
   const activeTitle =
@@ -212,6 +238,8 @@ export default function BookingsScreen() {
             <View className="gap-2.5 px-4 pt-3">
               {myBookings.map((b) => {
                 const m = statusMeta(b.status);
+                const needsConfirm =
+                  b.status === "completed" && !b.customer_confirmed;
                 return (
                   <Pressable
                     key={b.id}
@@ -220,39 +248,61 @@ export default function BookingsScreen() {
                         ? router.push({ pathname: "/provider/[id]", params: { id: b.provider_id } })
                         : undefined
                     }
-                    className="flex-row items-center p-3 border rounded-2xl border-[#efefef] bg-white"
+                    className="p-3 border rounded-2xl border-[#efefef] bg-white"
                   >
-                    <ExpoImage
-                      source={{ uri: b.provider_image }}
-                      style={{ width: 56, height: 56, borderRadius: 28 }}
-                      contentFit="cover"
-                      transition={200}
-                    />
-                    <View className="flex-1 ml-3">
-                      <Text className="text-sm font-bold text-[#171717]" numberOfLines={1}>
-                        {b.provider_name}
-                      </Text>
-                      <Text className="mt-0.5 text-xs text-[#8e8e93]">{b.slot}</Text>
-                      <Text className="mt-1 text-xs font-bold text-[#171717]">
-                        KES {(b.amount ?? 1500).toLocaleString()}
-                      </Text>
-                    </View>
-                    <View className={`flex-row items-center gap-1 rounded-full px-2 py-1 ${m.bg}`}>
-                      <Ionicons
-                        name={m.icon}
-                        size={11}
-                        color={
-                          m.text.includes("15803d")
-                            ? "#15803d"
-                            : m.text.includes("52525b")
-                              ? "#52525b"
-                              : m.text.includes("3730a3")
-                                ? "#3730a3"
-                                : "#92400e"
-                        }
+                    <View className="flex-row items-center">
+                      <ExpoImage
+                        source={{ uri: b.provider_image }}
+                        style={{ width: 56, height: 56, borderRadius: 28 }}
+                        contentFit="cover"
+                        transition={200}
                       />
-                      <Text className={`text-[10px] font-bold ${m.text}`}>{b.status}</Text>
+                      <View className="flex-1 ml-3">
+                        <Text className="text-sm font-bold text-[#171717]" numberOfLines={1}>
+                          {b.provider_name}
+                        </Text>
+                        <Text className="mt-0.5 text-xs text-[#8e8e93]">{b.slot}</Text>
+                        <Text className="mt-1 text-xs font-bold text-[#171717]">
+                          KES {(b.amount ?? 1500).toLocaleString()}
+                        </Text>
+                      </View>
+                      <View className={`flex-row items-center gap-1 rounded-full px-2 py-1 ${m.bg}`}>
+                        <Ionicons
+                          name={m.icon}
+                          size={11}
+                          color={
+                            b.status === "verified"
+                              ? "#ffffff"
+                              : m.text.includes("15803d")
+                                ? "#15803d"
+                                : m.text.includes("52525b")
+                                  ? "#52525b"
+                                  : m.text.includes("3730a3")
+                                    ? "#3730a3"
+                                    : "#92400e"
+                          }
+                        />
+                        <Text className={`text-[10px] font-bold ${m.text}`}>{b.status}</Text>
+                      </View>
                     </View>
+
+                    {needsConfirm ? (
+                      <Pressable
+                        disabled={confirmingId === b.id}
+                        onPress={(e) => {
+                          e.stopPropagation?.();
+                          void confirmService(b.id);
+                        }}
+                        className={`mt-3 flex-row items-center justify-center gap-2 rounded-xl py-2.5 ${
+                          confirmingId === b.id ? "bg-[#d4d4d8]" : "bg-[#171717]"
+                        }`}
+                      >
+                        <Ionicons name="shield-checkmark" size={14} color="#ffffff" />
+                        <Text className="text-xs font-bold text-white">
+                          {confirmingId === b.id ? "Confirming..." : "Confirm service done"}
+                        </Text>
+                      </Pressable>
+                    ) : null}
                   </Pressable>
                 );
               })}
@@ -369,13 +419,15 @@ function SalesView({ bookings, orders }: { bookings: any[]; orders: any[] }) {
   }
 
   const statusColor = (status: string) =>
-    status === "confirmed" || status === "paid"
-      ? "text-[#15803d]"
-      : status === "completed" || status === "delivered"
-        ? "text-[#3730a3]"
-        : status === "cancelled"
-          ? "text-[#52525b]"
-          : "text-[#92400e]";
+    status === "verified"
+      ? "text-[#171717]"
+      : status === "confirmed" || status === "paid"
+        ? "text-[#15803d]"
+        : status === "completed" || status === "delivered"
+          ? "text-[#3730a3]"
+          : status === "cancelled"
+            ? "text-[#52525b]"
+            : "text-[#92400e]";
 
   return (
     <View className="px-4 pt-3">

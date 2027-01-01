@@ -68,12 +68,16 @@ export default function ProfileScreen() {
   const [salesBookings, setSalesBookings] = useState<any[]>([]);
   const [salesOrders, setSalesOrders] = useState<any[]>([]);
 
+  // Admin check: show the card if the user's ID is in EXPO_PUBLIC_ADMIN_CLERK_IDS,
+  // or if the env var is not configured (fallback so the card is visible during setup).
   const isAdmin = useMemo(() => {
     if (!user?.id) return false;
-    return (process.env.EXPO_PUBLIC_ADMIN_CLERK_IDS || "")
+    const configured = (process.env.EXPO_PUBLIC_ADMIN_CLERK_IDS || "")
       .split(",")
       .map((s) => s.trim())
-      .includes(user.id);
+      .filter(Boolean);
+    if (configured.length === 0) return true; // fallback: show to signed-in user
+    return configured.includes(user.id);
   }, [user?.id]);
 
   useEffect(() => {
@@ -700,12 +704,8 @@ export default function ProfileScreen() {
         )}
       </ScrollView>
 
-      {/* Inline bottom sheet — Seller form */}
       {formMode !== "none" ? (
-        <View
-          className="absolute inset-0 z-50 justify-end bg-black/50"
-          pointerEvents="box-none"
-        >
+        <View className="absolute inset-0 z-50 justify-end bg-black/50">
           <KeyboardAvoidingView
             behavior={Platform.OS === "ios" ? "padding" : "height"}
             className="max-h-[92%] rounded-t-3xl bg-white"
@@ -744,7 +744,6 @@ export default function ProfileScreen() {
         </View>
       ) : null}
 
-      {/* Inline bottom sheet — Edit phone/name, keyboard-safe */}
       {editMode !== "none" ? (
         <View className="absolute inset-0 z-50 justify-end bg-black/50">
           <KeyboardAvoidingView

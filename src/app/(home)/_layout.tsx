@@ -1,5 +1,6 @@
 ﻿import { Tabs } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
+import { Platform, Pressable } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 export default function HomeLayout() {
@@ -24,6 +25,33 @@ export default function HomeLayout() {
           fontSize: 10,
           fontWeight: "600",
           marginBottom: 2,
+        },
+        tabBarButton: (props) => {
+          const { children, onPress, accessibilityState, style } = props;
+          const focused = accessibilityState?.selected;
+          return (
+            <Pressable
+              onPress={onPress}
+              android_ripple={{ color: "transparent", borderless: false }}
+              style={[
+                style,
+                {
+                  flex: 1,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  // oval/pill highlight container
+                  borderRadius: 24,
+                  marginHorizontal: 4,
+                  marginVertical: 4,
+                },
+                focused && {
+                  backgroundColor: "#f4f4f5",
+                },
+              ]}
+            >
+              {children}
+            </Pressable>
+          );
         },
       }}
     >
