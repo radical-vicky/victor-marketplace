@@ -1,19 +1,19 @@
-{
+﻿{
   "expo": {
     "name": "Victor-Mart",
     "slug": "Victor-Mart",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/images/splash-icon.png",
+    "icon": "./assets/images/splash-icon.png.clean.png",
     "scheme": "victorapp",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "icon": "./assets/images/splash-icon.png"
+      "icon": "./assets/images/splash-icon.png.clean.png",
     },
     "android": {
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/images/splash-icon.png",
+        "foregroundImage": "./assets/images/splash-icon.png.clean.png",
         "backgroundImage": "./assets/images/splash-icon.png.clean.png",
         "monochromeImage": "./assets/images/splash-icon.png.clean.png"
       },
@@ -37,7 +37,7 @@
     },
     "web": {
       "output": "single",
-      "favicon": "./assets/images/splash-icon.png"
+      "favicon": "./assets/images/splash-icon.png.clean.png"
     },
     "plugins": [
       "expo-router",
@@ -45,12 +45,12 @@
         "expo-splash-screen",
         {
           "backgroundColor": "#ffffff",
-          "image": "./assets/images/splash-icon.png",
+          "image": "./assets/images/splash-icon.png.clean.png",
           "imageWidth": 140,
           "resizeMode": "contain",
           "dark": {
             "backgroundColor": "#ffffff",
-            "image": "./assets/images/splash-icon.png",
+            "image": "./assets/images/splash-icon.png.clean.png",
             "imageWidth": 140
           }
         }
