@@ -1,5 +1,6 @@
 ﻿import { useEffect, useRef } from "react";
 import * as Linking from "expo-linking";
+import * as SplashScreen from "expo-splash-screen";
 import { ClerkProvider, useAuth } from "@clerk/expo";
 import { tokenCache } from "@clerk/expo/token-cache";
 import { Stack, router, useSegments } from "expo-router";
@@ -11,6 +12,11 @@ const publishableKey = process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY!;
 if (!publishableKey) {
   throw new Error("Add your Clerk Publishable Key to the .env file");
 }
+
+// Prevent the splash screen from auto-hiding until we explicitly hide it.
+SplashScreen.preventAutoHideAsync().catch(() => undefined);
+
+const SPLASH_DURATION_MS = 10000; // 10 seconds
 
 function AuthGate() {
   const { isLoaded, isSignedIn } = useAuth();
@@ -24,7 +30,6 @@ function AuthGate() {
     const inAuthGroup = root === "(auth)";
     const inHomeGroup = root === "(home)";
 
-    // Small delay lets the native and JS Clerk clients sync on cold start
     if (timerRef.current) clearTimeout(timerRef.current);
     timerRef.current = setTimeout(() => {
       if (isSignedIn && inAuthGroup) {
@@ -44,6 +49,7 @@ function AuthGate() {
 
 export default function RootLayout() {
   useEffect(() => {
+    // Deep link listener
     Linking.getInitialURL()
       .then((url) => {
         if (url) console.log("[deep link] initial:", url);
@@ -54,7 +60,15 @@ export default function RootLayout() {
       console.log("[deep link] received:", e.url);
     });
 
-    return () => sub.remove();
+    // Hide the splash screen after 10 seconds
+    const hideTimer = setTimeout(() => {
+      SplashScreen.hideAsync().catch(() => undefined);
+    }, SPLASH_DURATION_MS);
+
+    return () => {
+      sub.remove();
+      clearTimeout(hideTimer);
+    };
   }, []);
 
   return (

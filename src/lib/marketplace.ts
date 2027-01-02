@@ -3,6 +3,7 @@
   name: string;
   category: string;
   location: string;
+  price?: number;
   rating: number | null;
   image: string;
   description: string;
@@ -33,6 +34,7 @@ export type CreateProviderInput = {
   location: string;
   description: string;
   image: string;
+  price?: number;
   available_days?: string;
   available_start?: string;
   available_end?: string;
@@ -90,6 +92,7 @@ export const providers: Provider[] = [
     name: "Amani Hair Studio",
     category: "Hair & Beauty",
     location: "Westlands",
+    price: 1500,
     rating: 4.9,
     image: "https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?w=800",
     description: "Protective styles, cuts and occasion looks.",
@@ -102,6 +105,7 @@ export const providers: Provider[] = [
     name: "Nia Nail Lounge",
     category: "Nail techs",
     location: "Kilimani",
+    price: 1500,
     rating: 4.8,
     image: "https://images.unsplash.com/photo-1604654894610-df63bc536371?w=800",
     description: "Gel, acrylic and clean minimalist nail art.",
@@ -114,6 +118,7 @@ export const providers: Provider[] = [
     name: "Sole Culture KE",
     category: "Shoes",
     location: "CBD",
+    price: 1500,
     rating: 4.7,
     image: "https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=800",
     description: "Curated sneakers and everyday footwear.",
@@ -126,6 +131,7 @@ export const providers: Provider[] = [
     name: "Malaika Threads",
     category: "Clothes",
     location: "Lavington",
+    price: 1500,
     rating: 4.9,
     image: "https://images.unsplash.com/photo-1489987707025-afc232f7ea0f?w=800",
     description: "Made-to-measure pieces for every occasion.",
@@ -138,6 +144,7 @@ export const providers: Provider[] = [
     name: "Victor Software Studio",
     category: "Software Designers",
     location: "Remote",
+    price: 1500,
     rating: 5,
     image: "https://images.unsplash.com/photo-1498050108023-c5249f4df085?w=800",
     description: "Custom software design, MVPs and product architecture.",
@@ -150,6 +157,7 @@ export const providers: Provider[] = [
     name: "Victor Web Studio",
     category: "Web Designers",
     location: "Remote",
+    price: 1500,
     rating: 5,
     image: "https://images.unsplash.com/photo-1547658719-da2b51169166?w=800",
     description: "Modern websites, landing pages and web apps.",
@@ -162,6 +170,7 @@ export const providers: Provider[] = [
     name: "Victor Graphic Studio",
     category: "Graphic Designers",
     location: "Remote",
+    price: 1500,
     rating: 5,
     image: "https://images.unsplash.com/photo-1558655146-d09347e92766?w=800",
     description: "Logos, brand identity, packaging and social creatives.",
@@ -174,6 +183,7 @@ export const providers: Provider[] = [
     name: "Victor Interiors",
     category: "Interior Designers",
     location: "Nairobi",
+    price: 1500,
     rating: 5,
     image: "https://images.unsplash.com/photo-1616486338812-3dadae4b4ace?w=800",
     description: "Space planning, home and office interior design.",

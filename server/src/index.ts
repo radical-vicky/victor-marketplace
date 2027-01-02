@@ -120,7 +120,7 @@ app.get("/health", (_req, res) => res.json({ ok: true }));
 app.get("/api/providers", async (_req, res) => {
   res.json(
     await sql`
-      select id, name, category, location, rating::float, image, images, description,
+      select id, name, category, location, price, rating::float, image, images, description,
              available_days, available_start, available_end, created_at
       from providers order by rating desc nulls last, created_at desc
     `,
@@ -139,7 +139,7 @@ app.get("/api/products", async (_req, res) => {
 
 app.get("/api/providers/:id", async (req, res) => {
   const rows = await sql`
-    select id, name, category, location, rating::float, image, images, description,
+    select id, name, category, location, price, rating::float, image, images, description,
            available_days, available_start, available_end, created_at
     from providers where id = ${req.params.id} limit 1
   `;
@@ -232,7 +232,7 @@ app.get("/api/me/listings", requireUser, async (_req, res) => {
   const owner = res.locals.userId as string;
   const [providers, products] = await Promise.all([
     sql`
-      select id, name, category, location, rating::float, image, images, description,
+      select id, name, category, location, price, rating::float, image, images, description,
              available_days, available_start, available_end, created_at
       from providers where owner_id = ${owner} order by created_at desc
     `,
@@ -255,6 +255,7 @@ const createProviderSchema = z.object({
   location: z.string().min(1),
   description: z.string().optional().default(""),
   image: z.string().url(),
+  price: z.number().int().positive().optional().default(1500),
   available_days: z.string().optional().default("Mon,Tue,Wed,Thu,Fri,Sat"),
   available_start: z.string().optional().default("09:00"),
   available_end: z.string().optional().default("18:00"),
@@ -265,11 +266,11 @@ app.post("/api/providers", requireUser, async (req, res) => {
   const data = createProviderSchema.parse(req.body);
   const rows = await sql`
     insert into providers (owner_id, name, category, location, image, images, description,
-                           available_days, available_start, available_end)
+                           price, available_days, available_start, available_end)
     values (${res.locals.userId}, ${data.name}, ${data.category}, ${data.location},
             ${data.image}, ${data.images}, ${data.description},
-            ${data.available_days}, ${data.available_start}, ${data.available_end})
-    returning id, name, category, location, rating::float, image, images, description,
+            ${data.price}, ${data.available_days}, ${data.available_start}, ${data.available_end})
+    returning id, name, category, location, price, rating::float, image, images, description,
               available_days, available_start, available_end
   `;
   res.status(201).json(rows[0]);
@@ -306,6 +307,7 @@ const updateProviderSchema = z.object({
   location: z.string().min(1).optional(),
   description: z.string().optional(),
   image: z.string().url().optional(),
+  price: z.number().int().positive().optional(),
   available_days: z.string().optional(),
   available_start: z.string().optional(),
   available_end: z.string().optional(),
@@ -321,12 +323,13 @@ app.patch("/api/providers/:id", requireUser, async (req, res) => {
       location = coalesce(${data.location ?? null}, location),
       description = coalesce(${data.description ?? null}, description),
       image = coalesce(${data.image ?? null}, image),
+      price = coalesce(${data.price ?? null}, price),
       available_days = coalesce(${data.available_days ?? null}, available_days),
       available_start = coalesce(${data.available_start ?? null}, available_start),
       available_end = coalesce(${data.available_end ?? null}, available_end),
       images = coalesce(${data.images ?? null}, images)
     where id = ${req.params.id} and owner_id = ${res.locals.userId}
-    returning id, name, category, location, rating::float, image, images, description,
+    returning id, name, category, location, price, rating::float, image, images, description,
               available_days, available_start, available_end
   `;
   if (rows.length === 0) return res.status(404).json({ error: "Not found" });
@@ -398,17 +401,18 @@ app.post("/api/bookings", requireUser, async (req, res) => {
     .object({ providerId: z.string(), slot: z.string(), phone: z.string().min(8) })
     .parse(req.body);
 
+  const provRows = await sql`
+    select p.owner_id, p.name, p.price from providers p where p.id = ${data.providerId} limit 1
+  `;
+  const prov = provRows[0];
+  const providerName = prov?.name ?? "the provider";
+  const price = Number(prov?.price ?? 1500);
+
   const rows = await sql`
-    insert into bookings (clerk_user_id, provider_id, slot, phone)
-    values (${res.locals.userId}, ${data.providerId}, ${data.slot}, ${data.phone})
+    insert into bookings (clerk_user_id, provider_id, slot, phone, amount)
+    values (${res.locals.userId}, ${data.providerId}, ${data.slot}, ${data.phone}, ${price})
     returning id, status
   `;
-
-  const ownerRows = await sql`
-    select p.owner_id, p.name from providers p where p.id = ${data.providerId} limit 1
-  `;
-  const owner = ownerRows[0];
-  const providerName = owner?.name ?? "the provider";
 
   await notify(
     res.locals.userId as string,
@@ -419,9 +423,9 @@ app.post("/api/bookings", requireUser, async (req, res) => {
     data.providerId,
   );
 
-  if (owner?.owner_id) {
+  if (prov?.owner_id) {
     await notify(
-      owner.owner_id,
+      prov.owner_id,
       "booking_created",
       "New booking request",
       `Someone booked a slot (${data.slot}) for ${providerName}. Phone: ${data.phone}`,
@@ -619,7 +623,7 @@ app.get("/api/admin/owed", requireUser, requireAdmin, async (_req, res) => {
       group by pr.owner_id
     ),
     paid_bookings as (
-      select p.owner_id, sum(coalesce(b.amount,1500)) as amt
+      select p.owner_id, sum(coalesce(b.amount,p.price,1500)) as amt
       from bookings b join providers p on p.id = b.provider_id
       where b.status in ('verified','completed')
         and b.customer_confirmed = true
@@ -1282,7 +1286,7 @@ app.get("/api/me/saved-products/:productId", requireUser, async (req, res) => {
 app.get("/api/me/saved-providers", requireUser, async (_req, res) => {
   const user = res.locals.userId as string;
   const rows = await sql`
-    select p.id, p.name, p.category, p.location, p.rating::float, p.image, p.images,
+    select p.id, p.name, p.category, p.location, p.price, p.rating::float, p.image, p.images,
            p.description, p.available_days, p.available_start, p.available_end,
            p.created_at, sp.created_at as saved_at
     from saved_providers sp

@@ -199,6 +199,15 @@ export default function CheckoutScreen() {
       let response: any;
 
       if (params.kind === "booking") {
+        const amount = bookingPrice;
+        if (amount === null) {
+          Alert.alert(
+            "Price unavailable",
+            "This service has not set a price yet. Please contact the provider.",
+          );
+          return;
+        }
+
         const booking: any = await marketplaceApi.createBooking(getToken, {
           providerId: params.itemId,
           slot: params.slot,
@@ -207,7 +216,7 @@ export default function CheckoutScreen() {
 
         response = await marketplaceApi.createPayment(getToken, {
           phone: phone.trim(),
-          amount: Number(params.amount || 1500),
+          amount,
           bookingId: booking?.id,
         });
       } else {
@@ -265,7 +274,18 @@ export default function CheckoutScreen() {
   const sellerName = provider?.name ?? product?.seller ?? null;
   const sellerAvatar = provider?.image ?? product?.image ?? gallery[0] ?? null;
   const displayTitle = params.title ?? provider?.name ?? product?.name ?? "Item";
-  const displayAmount = Number(params.amount || product?.price || 1500);
+  const bookingPrice =
+    typeof provider?.price === "number" &&
+    Number.isFinite(provider.price) &&
+    provider.price >= 0
+      ? provider.price
+      : null;
+  const displayAmount =
+    params.kind === "booking"
+      ? bookingPrice
+      : Number(params.amount || product?.price || 1500);
+  const displayAmountLabel =
+    displayAmount === null ? "Price unavailable" : `KES ${displayAmount.toLocaleString()}`;
 
   if (waiting) {
     return (
@@ -279,7 +299,7 @@ export default function CheckoutScreen() {
           </Text>
           <Text className="mt-2 text-center text-base text-[#52525b]">
             We sent a payment prompt to your phone. Enter your M-Pesa PIN to complete the
-            payment of KES {displayAmount.toLocaleString()}.
+            payment of {displayAmountLabel}.
           </Text>
           <View className="flex-row items-center gap-2 mt-4 px-3 py-1.5 rounded-full bg-[#fafafa] border border-[#efefef]">
             <View className="w-2 h-2 rounded-full bg-[#171717]" />
@@ -366,7 +386,7 @@ export default function CheckoutScreen() {
                   try {
                     await Share.share({
                       title: displayTitle,
-                      message: `Check out ${displayTitle} on Victor — KES ${displayAmount.toLocaleString()}.\nvictorapp://product/${params.itemId ?? ""}`,
+                      message: `Check out ${displayTitle} on Victor — ${displayAmountLabel}.\nvictorapp://product/${params.itemId ?? ""}`,
                     });
                   } catch (e) {
                     Alert.alert("Could not share", e instanceof Error ? e.message : "Try again");
@@ -408,7 +428,7 @@ export default function CheckoutScreen() {
               <Text className="mt-1 text-sm text-[#71717a]">{params.slot}</Text>
             ) : null}
             <Text className="mt-2 text-2xl font-bold text-[#171717]">
-              KES {displayAmount.toLocaleString()}
+              {displayAmountLabel}
             </Text>
           </View>
 
@@ -456,7 +476,7 @@ export default function CheckoutScreen() {
               <View className="flex-row items-center justify-between pt-3 mt-3 border-t border-dashed border-[#e5e5e5]">
                 <Text className="text-sm font-bold text-[#171717]">Total</Text>
                 <Text className="text-lg font-bold text-[#171717]">
-                  KES {displayAmount.toLocaleString()}
+                  {displayAmountLabel}
                 </Text>
               </View>
             </View>
@@ -488,10 +508,16 @@ export default function CheckoutScreen() {
               />
 
               <Pressable
-                disabled={busy}
+                disabled={
+                  busy ||
+                  (params.kind === "booking" && (loadingItem || bookingPrice === null))
+                }
                 onPress={submit}
                 className={`mt-4 flex-row items-center justify-center gap-2 rounded-xl px-4 py-4 ${
-                  busy ? "bg-[#a1a1aa]" : "bg-[#171717]"
+                  busy ||
+                  (params.kind === "booking" && (loadingItem || bookingPrice === null))
+                    ? "bg-[#a1a1aa]"
+                    : "bg-[#171717]"
                 }`}
               >
                 {busy ? (
@@ -500,7 +526,11 @@ export default function CheckoutScreen() {
                   <Ionicons name="lock-closed" size={15} color="#ffffff" />
                 )}
                 <Text className="font-bold text-white">
-                  {busy ? "Starting payment..." : "Pay with M-Pesa"}
+                  {busy
+                    ? "Starting payment..."
+                    : params.kind === "booking" && (loadingItem || bookingPrice === null)
+                      ? "Service price unavailable"
+                      : "Pay with M-Pesa"}
                 </Text>
               </Pressable>
 

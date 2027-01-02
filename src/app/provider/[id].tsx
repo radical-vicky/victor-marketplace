@@ -240,6 +240,12 @@ export default function ProviderScreen() {
     ? provider.available_days.split(",").join(" · ")
     : "Mon–Sat";
   const hoursLabel = `${provider.available_start ?? "09:00"} – ${provider.available_end ?? "18:00"}`;
+  const price =
+    typeof provider.price === "number" &&
+    Number.isFinite(provider.price) &&
+    provider.price >= 0
+      ? provider.price
+      : null;
   const slots = buildSlots(
     provider.available_days || "Mon,Tue,Wed,Thu,Fri,Sat",
     provider.available_start || "09:00",
@@ -263,7 +269,6 @@ export default function ProviderScreen() {
             />
           }
         >
-          {/* Full-bleed gallery */}
           <View className="relative w-full bg-black" style={{ height: galleryH }}>
             <ScrollView
               ref={scrollRef}
@@ -349,7 +354,6 @@ export default function ProviderScreen() {
             ) : null}
           </View>
 
-          {/* Instagram-style profile row */}
           <View className="flex-row items-center px-5 py-4">
             <View className="p-0.5 border-2 rounded-full border-[#efefef]">
               <RNImage
@@ -373,15 +377,20 @@ export default function ProviderScreen() {
             ) : null}
           </View>
 
-          {/* Highlight cards */}
           <View className="flex-row gap-2 px-5">
             <View className="flex-1 p-4 border rounded-2xl border-[#efefef] bg-[#fafafa]">
               <Text className="text-[10px] font-semibold uppercase tracking-widest text-[#8e8e93]">
                 Session price
               </Text>
               <Text className="mt-1 text-2xl font-bold text-[#171717]">
-                KES 1,500
-                <Text className="text-xs font-medium text-[#8e8e93]"> / session</Text>
+                {price === null ? (
+                  "Price not set"
+                ) : (
+                  <>
+                    KES {price.toLocaleString()}
+                    <Text className="text-xs font-medium text-[#8e8e93]"> / session</Text>
+                  </>
+                )}
               </Text>
             </View>
             <View className="items-center justify-center px-4 border rounded-2xl border-[#efefef] bg-[#fafafa]">
@@ -392,7 +401,6 @@ export default function ProviderScreen() {
             </View>
           </View>
 
-          {/* Availability */}
           <View className="p-4 mx-5 mt-3 border bg-white rounded-2xl border-[#efefef]">
             <View className="flex-row items-center justify-between">
               <Text className="text-sm font-bold text-[#171717]">Availability</Text>
@@ -401,7 +409,6 @@ export default function ProviderScreen() {
             <Text className="mt-2 text-sm text-[#52525b]">{daysLabel}</Text>
           </View>
 
-          {/* Saved services shortcut — monochrome */}
           {saved ? (
             <Pressable
               onPress={openSavedServices}
@@ -422,7 +429,6 @@ export default function ProviderScreen() {
             </Pressable>
           ) : null}
 
-          {/* Description */}
           {provider.description ? (
             <View className="px-5 mt-5">
               <Text className="text-base leading-6 text-[#52525b]">{provider.description}</Text>
@@ -431,7 +437,6 @@ export default function ProviderScreen() {
 
           {!isOwner ? (
             <>
-              {/* Available sessions — Instagram-inspired */}
               <View className="flex-row items-center justify-between px-5 mt-8">
                 <View className="flex-row items-center gap-2">
                   <Text className="text-lg font-bold text-[#171717]">Available sessions</Text>
@@ -456,19 +461,22 @@ export default function ProviderScreen() {
                       return (
                         <Pressable
                           key={slot}
+                          disabled={price === null}
                           onPress={() =>
+                            price !== null &&
                             router.push({
                               pathname: "/checkout",
                               params: {
                                 kind: "booking",
                                 itemId: provider.id,
                                 title: provider.name,
-                                amount: "1500",
+                                amount: String(price),
                                 slot,
                               },
                             })
                           }
-                          style={{ width: "48%" }}
+                          accessibilityState={{ disabled: price === null }}
+                          style={{ width: "48%", opacity: price === null ? 0.55 : 1 }}
                           className="p-3.5 mb-2.5 border rounded-2xl border-[#efefef] bg-white"
                         >
                           <View className="flex-row items-center justify-between">
@@ -481,7 +489,9 @@ export default function ProviderScreen() {
                           </View>
                           <Text className="mt-1 text-lg font-bold text-[#171717]">{time}</Text>
                           <Text className="mt-0.5 text-[11px] text-[#8e8e93]">
-                            KES 1,500 · 1 session
+                            {price === null
+                              ? "Price not set"
+                              : `KES ${price.toLocaleString()} · 1 session`}
                           </Text>
                         </Pressable>
                       );
@@ -541,7 +551,11 @@ export default function ProviderScreen() {
                         </View>
                         <Text className="mt-1 text-sm text-[#52525b]">Phone: {b.phone}</Text>
                         <Text className="mt-1 text-sm text-[#52525b]">
-                          KES {(b.amount ?? 1500).toLocaleString()}
+                          {b.amount !== null
+                            ? `KES ${b.amount.toLocaleString()}`
+                            : price === null
+                              ? "Price unavailable"
+                              : `KES ${price.toLocaleString()}`}
                         </Text>
                         {b.status === "pending" && (
                           <View className="flex-row gap-2 mt-3">
@@ -576,7 +590,6 @@ export default function ProviderScreen() {
           )}
         </ScrollView>
 
-        {/* Bottom action bar */}
         {!isOwner && (
           <View
             className="px-5 pt-3 bg-white border-t border-[#efefef]"
@@ -596,7 +609,9 @@ export default function ProviderScreen() {
                 />
               </Pressable>
               <Pressable
+                disabled={price === null}
                 onPress={() => {
+                  if (price === null) return;
                   if (slots.length > 0) {
                     router.push({
                       pathname: "/checkout",
@@ -604,7 +619,7 @@ export default function ProviderScreen() {
                         kind: "booking",
                         itemId: provider.id,
                         title: provider.name,
-                        amount: "1500",
+                        amount: String(price),
                         slot: slots[0],
                       },
                     });
@@ -612,10 +627,16 @@ export default function ProviderScreen() {
                     Alert.alert("No sessions", "No open sessions in the next 7 days.");
                   }
                 }}
+                accessibilityState={{ disabled: price === null }}
+                style={{ opacity: price === null ? 0.55 : 1 }}
                 className="flex-1 flex-row items-center justify-center gap-2 rounded-full bg-[#171717] px-5 py-3.5"
               >
-                <Text className="text-sm font-bold text-white">Book session</Text>
-                <Ionicons name="arrow-forward" size={14} color="#ffffff" />
+                <Text className="text-sm font-bold text-white">
+                  {price === null ? "Price unavailable" : "Book session"}
+                </Text>
+                {price !== null ? (
+                  <Ionicons name="arrow-forward" size={14} color="#ffffff" />
+                ) : null}
               </Pressable>
             </View>
           </View>
